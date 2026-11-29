@@ -159,11 +159,10 @@ namespace dooblrchroma::dsp
         return n;
     }
 
-    float hitAmplitude (ResType type, int modeIndex, float ratio, float position) noexcept
+    float hitAmplitude (ResType type, int modeIndex, float ratio, float xPos, float yPos) noexcept
     {
-        const float pos = std::clamp (position, 0.0f, 1.0f);
-        // Border -> centre maps to a physical coordinate in (epsilon, 0.5].
-        const float x = 0.02f + pos * 0.48f;
+        const float x = std::clamp (xPos, 0.0f, 1.0f);
+        const float y = std::clamp (yPos, 0.0f, 1.0f);
 
         switch (type)
         {
@@ -189,16 +188,16 @@ namespace dooblrchroma::dsp
             case ResType::plate:
             case ResType::membrane:
             {
-                // Strike along the diagonal of a square, mode (approx by index).
                 const int m = 1 + modeIndex / 4;
                 const int n = 1 + (modeIndex % 4);
                 return std::sin ((float) m * 3.14159265358979323846f * x)
-                     * std::sin ((float) n * 3.14159265358979323846f * x);
+                     * std::sin ((float) n * 3.14159265358979323846f * y);
             }
             case ResType::drumhead:
             {
-                // Radial position: centre = 0, edge = 1. J0 stays in [-0.4, 1].
-                const float r = 1.0f - pos;
+                // Radial position over the head: centre = 0, rim = 1.
+                const float dx = x - 0.5f, dy = y - 0.5f;
+                const float r = std::min (1.0f, 2.0f * std::sqrt (dx * dx + dy * dy));
                 const float arg = std::min (2.4f * ratio * r, 20.0f);
                 return besselJ0 (arg);
             }

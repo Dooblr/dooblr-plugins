@@ -60,6 +60,20 @@ Read `design/INDEX.md` first. This file has two parts:
   that starts at 1 and decays with time constant Release × Decay (minimum 2 ms). A ~2 ms
   residual fade covers steal and retrigger so a ringing tail is not hard-cut. Voices end
   only after the output has dropped below about -90 dBFS.
+- **0.1.4**: the Main-page resonator drawings mapped the draggable hit only from the border
+  to the centre (and DSP mapped `hit` 0..1 to physical `x = 0.02 + hit * 0.48`, or
+  `r = 1 - hit` on a drumhead), so the handle stopped halfway across each object. `hit`
+  is now a physical position 0..1 over the full length; plates, membranes and drumheads
+  also have an append-only `*_hitY` so the handle can travel the full width and height
+  (mode shape uses both coordinates; drumhead still uses radius from the centre). The
+  handle follows the mouse, and the spectrum changes across the full range. Parameter
+  IDs are unchanged apart from the four new `hitY` IDs. `stateVersion` 2 migrates
+  pre-0.1.4 sessions: `hit' = 0.02 + hit * 0.48` (drumhead: `hit' = hit * 0.5`,
+  `hitY' = 0.5` on the left radius so `r = 1 - hit` is preserved); hit Vel / Key / Rnd
+  depths are scaled by the same factor. Factory tables stay in the old units and are
+  remapped on apply, so existing presets and sessions sound the same. Default `hit` /
+  `hitY` is `0.1256` (the migrated 0.22). Coupling pickup stays at the old physical
+  location (`0.428`, or drum radius 0.15).
 - **0.1.3**: click-free note-on / note-off (windowed mallet noise, smoothed release damper,
   steal/retrigger fade).
 - **0.1.2**: gain staging (energy-normalized modal banks, output soft-clip) and 30 additional
@@ -73,15 +87,15 @@ Read `design/INDEX.md` first. This file has two parts:
 ## Generated map
 
 - Kind: JUCE instrument VST3 (target `DooblrChroma`, product "dooblr-chroma", code Dbch)
-- Version: 0.1.3
-- Last source change: 2026-11-26
-- Source tree: `321559b81125` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-chroma`)
+- Version: 0.1.4
+- Last source change: 2026-11-29
+- Source tree: `438c6a4adc7b` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-chroma`)
 - Window: resize limits 940x600..2400x1400; default size 1080x660
 - Build/test: `dooblr-chroma/scripts/build.sh` (build dir `~/dooblr-build/chroma-build`), runs the tests, then installs the VST3 to `/Library/Audio/Plug-Ins/VST3`
 - Build/test: target `DooblrChromaTests` (Tests/CMakeLists.txt)
 - Build/test: target `DooblrChromaLoadCheck` (Tools/LoadCheck/CMakeLists.txt)
 
-### Parameters (144 rows, about 144 parameters after loops; from `Source/Parameters.cpp`)
+### Parameters (145 rows, about 145 parameters after loops; from `Source/Parameters.cpp`)
 
 `{n}` = index or name filled in by a loop; `x` = loop condition or repeat count.
 
@@ -160,7 +174,7 @@ Read `design/INDEX.md` first. This file has two parts:
 | {n}_tone | float | L1 A Tone | -12..12 step 0.1 | -3 |  |
 | {n}_lowCut | float | L1 A Low Cut | 0..16 step 1 | 0 |  |
 | {n}_radius | float | L1 A Radius | 0..1 step 0.01 | 0.55 |  |
-| {n}_hit | float | L1 A Hit | 0..1 step 0.01 | 0.22 |  |
+| {n}_hit | float | L1 A Hit | 0..1 step 0.0001 | kDefaultHit |  |
 | {n}_hitVel | float | L1 A Hit Vel | -1..1 step 0.01 | 0 |  |
 | {n}_hitKey | float | L1 A Hit Key | -1..1 step 0.01 | 0 |  |
 | {n}_hitRnd | float | L1 A Hit Rnd | 0..1 step 0.01 | 0 |  |
@@ -182,7 +196,7 @@ Read `design/INDEX.md` first. This file has two parts:
 | {n}_tone | float | L1 B Tone | -12..12 step 0.1 | -3 |  |
 | {n}_lowCut | float | L1 B Low Cut | 0..16 step 1 | 0 |  |
 | {n}_radius | float | L1 B Radius | 0..1 step 0.01 | 0.55 |  |
-| {n}_hit | float | L1 B Hit | 0..1 step 0.01 | 0.22 |  |
+| {n}_hit | float | L1 B Hit | 0..1 step 0.0001 | kDefaultHit |  |
 | {n}_hitVel | float | L1 B Hit Vel | -1..1 step 0.01 | 0 |  |
 | {n}_hitKey | float | L1 B Hit Key | -1..1 step 0.01 | 0 |  |
 | {n}_hitRnd | float | L1 B Hit Rnd | 0..1 step 0.01 | 0 |  |
@@ -204,7 +218,7 @@ Read `design/INDEX.md` first. This file has two parts:
 | {n}_tone | float | L2 A Tone | -12..12 step 0.1 | -3 |  |
 | {n}_lowCut | float | L2 A Low Cut | 0..16 step 1 | 0 |  |
 | {n}_radius | float | L2 A Radius | 0..1 step 0.01 | 0.55 |  |
-| {n}_hit | float | L2 A Hit | 0..1 step 0.01 | 0.22 |  |
+| {n}_hit | float | L2 A Hit | 0..1 step 0.0001 | kDefaultHit |  |
 | {n}_hitVel | float | L2 A Hit Vel | -1..1 step 0.01 | 0 |  |
 | {n}_hitKey | float | L2 A Hit Key | -1..1 step 0.01 | 0 |  |
 | {n}_hitRnd | float | L2 A Hit Rnd | 0..1 step 0.01 | 0 |  |
@@ -226,22 +240,23 @@ Read `design/INDEX.md` first. This file has two parts:
 | {n}_tone | float | L2 B Tone | -12..12 step 0.1 | -3 |  |
 | {n}_lowCut | float | L2 B Low Cut | 0..16 step 1 | 0 |  |
 | {n}_radius | float | L2 B Radius | 0..1 step 0.01 | 0.55 |  |
-| {n}_hit | float | L2 B Hit | 0..1 step 0.01 | 0.22 |  |
+| {n}_hit | float | L2 B Hit | 0..1 step 0.0001 | kDefaultHit |  |
 | {n}_hitVel | float | L2 B Hit Vel | -1..1 step 0.01 | 0 |  |
 | {n}_hitKey | float | L2 B Hit Key | -1..1 step 0.01 | 0 |  |
 | {n}_hitRnd | float | L2 B Hit Rnd | 0..1 step 0.01 | 0 |  |
 | `prefix + suffix` | float | L2 B Partial {n} | 1..32 step 0.01 | i | i<=4 |
+| `identifier` | float | `name` | 0..1 step 0.0001 | kDefaultHit | name] in L1 A Hit Y/L1 B Hit Y/L2 A Hit Y/L2 B Hit Y |
 
 ### Source map
 
 | file | role |
 |---|---|
 | `CMakeLists.txt` | CMake build: DooblrChroma |
-| `README.md` | Readme: dooblr-chroma 0.1.3 |
+| `README.md` | Readme: dooblr-chroma 0.1.4 |
 | `Source/DSP/Biquad.h` | A reusable, non-nested transposes-form-II biquad. [Biquad] |
 | `Source/DSP/Modes.{h,cpp}` | Concert-pitch C4 used as the resonator reference when Pitch is 0.00. |
 | `Source/DSP/SynthEngine.{h,cpp}` | Continuous noise has much higher RMS than a short mallet pulse through (x-x1). [ResonatorSettings, LayerSettings, Settings, SynthEngine, ...] |
-| `Source/Parameters.{h,cpp}` | Per-layer, per-resonator (l1/l2, a/b) l1 resonator a |
+| `Source/Parameters.{h,cpp}` | Pre-0.1.4 hit meaning: 0 = border / edge, 1 = centre. |
 | `Source/PluginEditor.{h,cpp}` | Global exciters / mixer / play / fx — always bound [DooblrChromaEditor] |
 | `Source/PluginProcessor.{h,cpp}` | [DooblrChromaProcessor] |
 | `Source/Presets.{h,cpp}` | Struck / drums --- [Factory] |
@@ -269,5 +284,5 @@ Read `design/INDEX.md` first. This file has two parts:
 
 ### Tests
 
-- `Tests/ChromaTests.cpp` (13): Metadata, Silence, C4, ModalRatios, CouplingStability, NoNanParallelAndFx, PresetRoundTrip, UserPresetFile, MacrosLive, RealtimeAndCpu, GainStaging, Editor, ClickFree
+- `Tests/ChromaTests.cpp` (14): Metadata, Silence, C4, ModalRatios, CouplingStability, NoNanParallelAndFx, PresetRoundTrip, UserPresetFile, MacrosLive, RealtimeAndCpu, GainStaging, Editor, ClickFree, HitRange
 <!-- END AUTO-GENERATED -->

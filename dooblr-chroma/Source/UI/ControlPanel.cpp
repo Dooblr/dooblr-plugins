@@ -145,91 +145,198 @@ namespace dooblrchroma::ui
 
     namespace
     {
-        struct Axis
-        {
-            juce::Point<float> border, centre;
-        };
-
         juce::Rectangle<float> objectBody (juce::Rectangle<float> bounds)
         {
             return bounds.reduced (3.0f).reduced (10.0f, 8.0f);
         }
 
-        Axis axisFor (dsp::ResType type, juce::Rectangle<float> body)
+        juce::Rectangle<float> plateBounds (juce::Rectangle<float> body)
         {
-            Axis a;
+            const float h = juce::jmin (body.getHeight() * 0.78f, body.getWidth() * 0.62f);
+            const float w = juce::jmin (body.getWidth() * 0.72f, h * 1.25f);
+            return juce::Rectangle<float> (w, h).withCentre (body.getCentre());
+        }
+
+        juce::Rectangle<float> drumBounds (juce::Rectangle<float> body)
+        {
+            const float s = juce::jmin (body.getWidth(), body.getHeight()) - 4.0f;
+            return body.withSizeKeepingCentre (s, s).reduced (8.0f);
+        }
+
+        juce::Rectangle<float> membraneSkin (juce::Rectangle<float> body)
+        {
+            return body.reduced (4.0f).reduced (6.0f);
+        }
+
+        juce::Rectangle<float> barBounds (dsp::ResType type, juce::Rectangle<float> body)
+        {
+            const bool marimba = type == dsp::ResType::marimba;
+            const float barH = juce::jlimit (8.0f, marimba ? 18.0f : 22.0f,
+                                             body.getHeight() * (marimba ? 0.22f : 0.28f));
+            const float y = marimba ? body.getY() + body.getHeight() * 0.38f : body.getCentreY();
+            const float w = body.getWidth() * (marimba ? 0.9f : 0.92f);
+            return juce::Rectangle<float> (w, barH).withCentre ({ body.getCentreX(), y });
+        }
+
+        juce::Rectangle<float> tubeBounds (juce::Rectangle<float> body)
+        {
+            const float h = juce::jlimit (12.0f, 28.0f, body.getHeight() * 0.42f);
+            return juce::Rectangle<float> (body.getWidth() * 0.86f, h).withCentre (body.getCentre());
+        }
+
+        struct HitField
+        {
+            enum class Kind { line, curve, rect, circle } kind = Kind::line;
+            juce::Point<float> start, end, control; // line / quadratic curve
+            juce::Rectangle<float> area;            // rect or circle bounds
+
+            juce::Point<float> pointAt (float x, float y) const
+            {
+                x = juce::jlimit (0.0f, 1.0f, x);
+                y = juce::jlimit (0.0f, 1.0f, y);
+                switch (kind)
+                {
+                    case Kind::line:
+                        return start + (end - start) * x;
+                    case Kind::curve:
+                    {
+                        const float t = x, u = 1.0f - t;
+                        return start * (u * u) + control * (2.0f * u * t) + end * (t * t);
+                    }
+                    case Kind::rect:
+                        return { area.getX() + area.getWidth() * x,
+                                 area.getY() + area.getHeight() * y };
+                    case Kind::circle:
+                    {
+                        auto p = juce::Point<float> (area.getX() + area.getWidth() * x,
+                                                    area.getY() + area.getHeight() * y);
+                        const auto mid = area.getCentre();
+                        const float rad = area.getWidth() * 0.5f;
+                        const auto d = p - mid;
+                        const float len = d.getDistanceFromOrigin();
+                        if (len > rad && len > 1.0e-6f)
+                            p = mid + d * (rad / len);
+                        return p;
+                    }
+                }
+                return start;
+            }
+
+            juce::Point<float> hitFrom (juce::Point<float> p) const
+            {
+                switch (kind)
+                {
+                    case Kind::line:
+                    {
+                        const auto d = end - start;
+                        const float len2 = d.x * d.x + d.y * d.y;
+                        const float t = (len2 < 1.0e-6f) ? 0.0f
+                            : ((p.x - start.x) * d.x + (p.y - start.y) * d.y) / len2;
+                        return { juce::jlimit (0.0f, 1.0f, t), 0.5f };
+                    }
+                    case Kind::curve:
+                    {
+                        // The string's control point is centred in X, so X is linear in t.
+                        const float span = end.x - start.x;
+                        const float t = (std::abs (span) < 1.0e-6f) ? 0.0f : (p.x - start.x) / span;
+                        return { juce::jlimit (0.0f, 1.0f, t), 0.5f };
+                    }
+                    case Kind::rect:
+                    {
+                        const float x = (area.getWidth()  < 1.0e-6f) ? 0.0f : (p.x - area.getX()) / area.getWidth();
+                        const float y = (area.getHeight() < 1.0e-6f) ? 0.0f : (p.y - area.getY()) / area.getHeight();
+                        return { juce::jlimit (0.0f, 1.0f, x), juce::jlimit (0.0f, 1.0f, y) };
+                    }
+                    case Kind::circle:
+                    {
+                        const auto mid = area.getCentre();
+                        auto d = p - mid;
+                        const float rad = area.getWidth() * 0.5f;
+                        const float len = d.getDistanceFromOrigin();
+                        if (len > rad && len > 1.0e-6f)
+                            d = d * (rad / len);
+                        const float x = (area.getWidth()  < 1.0e-6f) ? 0.5f : 0.5f + d.x / area.getWidth();
+                        const float y = (area.getHeight() < 1.0e-6f) ? 0.5f : 0.5f + d.y / area.getHeight();
+                        return { juce::jlimit (0.0f, 1.0f, x), juce::jlimit (0.0f, 1.0f, y) };
+                    }
+                }
+                return { 0.5f, 0.5f };
+            }
+
+            juce::Point<float> couplePoint() const
+            {
+                if (kind == Kind::circle)
+                {
+                    const float x = 0.5f - 0.5f * dsp::kDrumCoupleRadius;
+                    return pointAt (x, 0.5f);
+                }
+                return pointAt (dsp::kCouplePickup, dsp::kCouplePickup);
+            }
+        };
+
+        HitField hitFieldFor (dsp::ResType type, juce::Rectangle<float> body)
+        {
+            HitField f;
             switch (type)
             {
                 case dsp::ResType::string:
                 {
                     const float y = body.getCentreY();
-                    a.border = { body.getX() + 14.0f, y };
-                    a.centre = { body.getCentreX(), y + juce::jmin (10.0f, body.getHeight() * 0.18f) * 0.5f };
+                    const float postW = juce::jmax (4.0f, juce::jmin (6.0f, body.getWidth() * 0.04f));
+                    const float postH = juce::jmin (body.getHeight() * 0.7f, 36.0f);
+                    auto leftPost = juce::Rectangle<float> (postW, postH).withCentre ({ body.getX() + 8.0f, y });
+                    auto rightPost = juce::Rectangle<float> (postW, postH).withCentre ({ body.getRight() - 8.0f, y });
+                    const float sag = juce::jmin (10.0f, body.getHeight() * 0.18f);
+                    f.kind = HitField::Kind::curve;
+                    f.start = { leftPost.getRight(), y };
+                    f.control = { body.getCentreX(), y + sag };
+                    f.end = { rightPost.getX(), y };
                     break;
                 }
                 case dsp::ResType::bar:
                 case dsp::ResType::marimba:
                 {
-                    const float barH = juce::jlimit (8.0f, type == dsp::ResType::marimba ? 18.0f : 22.0f,
-                                                     body.getHeight() * (type == dsp::ResType::marimba ? 0.22f : 0.28f));
-                    const float y = type == dsp::ResType::marimba
-                                        ? body.getY() + body.getHeight() * 0.38f
-                                        : body.getCentreY();
-                    const float w = body.getWidth() * (type == dsp::ResType::marimba ? 0.9f : 0.92f);
-                    a.border = { body.getCentreX() - w * 0.5f, y };
-                    a.centre = { body.getCentreX(), y };
-                    juce::ignoreUnused (barH);
+                    const auto bar = barBounds (type, body);
+                    f.kind = HitField::Kind::line;
+                    f.start = { bar.getX(), bar.getCentreY() };
+                    f.end = { bar.getRight(), bar.getCentreY() };
                     break;
                 }
                 case dsp::ResType::plate:
-                {
-                    const float h = juce::jmin (body.getHeight() * 0.78f, body.getWidth() * 0.62f);
-                    const float w = juce::jmin (body.getWidth() * 0.72f, h * 1.25f);
-                    auto plate = juce::Rectangle<float> (w, h).withCentre (body.getCentre());
-                    a.border = plate.getTopLeft();
-                    a.centre = plate.getCentre();
+                    f.kind = HitField::Kind::rect;
+                    f.area = plateBounds (body);
                     break;
-                }
                 case dsp::ResType::drumhead:
-                {
-                    const float s = juce::jmin (body.getWidth(), body.getHeight()) - 4.0f;
-                    auto drum = body.withSizeKeepingCentre (s, s).reduced (8.0f);
-                    a.border = { drum.getX(), drum.getCentreY() };
-                    a.centre = drum.getCentre();
+                    f.kind = HitField::Kind::circle;
+                    f.area = drumBounds (body);
                     break;
-                }
                 case dsp::ResType::membrane:
-                {
-                    auto skin = body.reduced (4.0f).reduced (6.0f);
-                    a.border = skin.getTopLeft();
-                    a.centre = skin.getCentre();
+                    f.kind = HitField::Kind::rect;
+                    f.area = membraneSkin (body);
                     break;
-                }
                 case dsp::ResType::openTube:
                 case dsp::ResType::closedTube:
                 {
-                    auto tube = juce::Rectangle<float> (body.getWidth() * 0.86f,
-                                                       juce::jlimit (12.0f, 28.0f, body.getHeight() * 0.42f))
-                                    .withCentre (body.getCentre());
-                    a.border = { tube.getX(), tube.getCentreY() };
-                    a.centre = { tube.getCentreX(), tube.getCentreY() };
+                    const auto tube = tubeBounds (body);
+                    f.kind = HitField::Kind::line;
+                    f.start = { tube.getX(), tube.getCentreY() };
+                    f.end = { tube.getRight(), tube.getCentreY() };
                     break;
                 }
                 case dsp::ResType::manual:
-                    a.border = { body.getX() + 4.0f, body.getBottom() - 4.0f - body.getHeight() * 0.3f };
-                    a.centre = { body.getCentreX(), body.getY() + body.getHeight() * 0.4f };
+                {
+                    const float widths = body.getWidth() / 5.5f;
+                    const float x0 = body.getX() + widths * 0.6f;
+                    const float left = x0 - widths * 0.35f;
+                    const float right = x0 + widths * 3.0f + widths * 0.35f;
+                    const float y = body.getBottom() - 4.0f - body.getHeight() * 0.75f * 0.5f;
+                    f.kind = HitField::Kind::line;
+                    f.start = { left, y };
+                    f.end = { right, y };
                     break;
+                }
             }
-            return a;
-        }
-
-        float hitFromPoint (const Axis& a, juce::Point<float> p)
-        {
-            const auto d = a.centre - a.border;
-            const float len2 = d.x * d.x + d.y * d.y;
-            if (len2 < 1.0f)
-                return 0.0f;
-            return juce::jlimit (0.0f, 1.0f, ((p.x - a.border.x) * d.x + (p.y - a.border.y) * d.y) / len2);
+            return f;
         }
 
         void paintExciter (juce::Graphics& g, juce::Point<float> hit, juce::Rectangle<float> body)
@@ -261,13 +368,13 @@ namespace dooblrchroma::ui
         }
 
         void paintObject (juce::Graphics& g, juce::Rectangle<float> body, dsp::ResType type,
-                          float hit, bool coupled, bool drawExciter, juce::Point<float>* markerOut)
+                          float hit, float hitY, bool coupled, bool drawExciter, juce::Point<float>* markerOut)
         {
             const auto stroke = Palette::spectrum;
             const auto fill = Palette::spectrum.withAlpha (0.18f);
             const auto ink = Palette::textPrimary.withAlpha (0.85f);
-            const auto axis = axisFor (type, body);
-            const auto hitPt = axis.border + (axis.centre - axis.border) * hit;
+            const auto field = hitFieldFor (type, body);
+            const auto hitPt = field.pointAt (hit, hitY);
             if (markerOut != nullptr)
                 *markerOut = hitPt;
 
@@ -465,7 +572,7 @@ namespace dooblrchroma::ui
                 g.setColour (Palette::accent);
                 g.fillEllipse (hitPt.x - rad, hitPt.y - rad, rad * 2.0f, rad * 2.0f);
             }
-            drawCouple (axis.centre);
+            drawCouple (field.couplePoint());
         }
     }
 
@@ -475,29 +582,31 @@ namespace dooblrchroma::ui
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
     }
 
-    void ResonatorView::setState (dsp::ResType t, float hitPosition, bool isCoupled)
+    void ResonatorView::setState (dsp::ResType t, float hitPosition, float hitYPosition, bool isCoupled)
     {
         type = t;
         hit = juce::jlimit (0.0f, 1.0f, hitPosition);
+        hitY = juce::jlimit (0.0f, 1.0f, hitYPosition);
         coupled = isCoupled;
         repaint();
     }
 
     juce::Point<float> ResonatorView::getHitMarker() const { return marker; }
 
-    float ResonatorView::hitAt (juce::Point<float> p) const
+    juce::Point<float> ResonatorView::hitAt (juce::Point<float> p) const
     {
-        return hitFromPoint (axisFor (type, objectBody (getLocalBounds().toFloat())), p);
+        return hitFieldFor (type, objectBody (getLocalBounds().toFloat())).hitFrom (p);
     }
 
     void ResonatorView::dragTo (juce::Point<float> p)
     {
-        const float h = hitAt (p);
-        if (std::abs (h - hit) < 1.0e-5f)
+        const auto h = hitAt (p);
+        if (std::abs (h.x - hit) < 1.0e-5f && std::abs (h.y - hitY) < 1.0e-5f)
             return;
-        hit = h;
+        hit = h.x;
+        hitY = h.y;
         if (onHitChanged)
-            onHitChanged (hit);
+            onHitChanged (hit, hitY);
         repaint();
     }
 
@@ -528,7 +637,7 @@ namespace dooblrchroma::ui
         juce::Path clip;
         clip.addRoundedRectangle (r, 5.0f);
         g.reduceClipRegion (clip);
-        paintObject (g, objectBody (getLocalBounds().toFloat()), type, hit, coupled, true, &marker);
+        paintObject (g, objectBody (getLocalBounds().toFloat()), type, hit, hitY, coupled, true, &marker);
     }
 
     ObjectPicker::ObjectPicker()
@@ -602,7 +711,7 @@ namespace dooblrchroma::ui
             g.setColour (selected ? Palette::accent : Palette::divider);
             g.drawRoundedRectangle (tile, 4.0f, selected ? 1.6f : 1.0f);
             juce::Point<float> unused;
-            paintObject (g, tile.reduced (3.0f, 2.0f), (dsp::ResType) i, 0.22f, false, false, &unused);
+            paintObject (g, tile.reduced (3.0f, 2.0f), (dsp::ResType) i, 0.22f, 0.22f, false, false, &unused);
         }
     }
 

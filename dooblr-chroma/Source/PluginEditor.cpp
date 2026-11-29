@@ -162,13 +162,21 @@ namespace dooblrchroma
         pickA.onChange = [this, writeType] (dsp::ResType t) { writeType (aType, t); };
         pickB.onChange = [this, writeType] (dsp::ResType t) { writeType (bType, t); };
 
-        auto writeHit = [this] (const ui::Knob& k, float h)
+        auto writeHit = [this] (const juce::String& identifier, float h)
         {
-            if (auto* par = owner.getState().getParameter (k.paramId))
+            if (auto* par = owner.getState().getParameter (identifier))
                 par->setValueNotifyingHost (par->convertTo0to1 (h));
         };
-        viewA.onHitChanged = [this, writeHit] (float h) { writeHit (aHit, h); };
-        viewB.onHitChanged = [this, writeHit] (float h) { writeHit (bHit, h); };
+        viewA.onHitChanged = [this, writeHit] (float x, float y)
+        {
+            writeHit (aHit.paramId, x);
+            writeHit (aHit.paramId + "Y", y);
+        };
+        viewB.onHitChanged = [this, writeHit] (float x, float y)
+        {
+            writeHit (bHit.paramId, x);
+            writeHit (bHit.paramId + "Y", y);
+        };
 
         rebuildPresetMenu();
         presetBox.onChange = [this]
@@ -470,26 +478,26 @@ namespace dooblrchroma
         pickB.setType (tb);
         linkArt.setCoupled (isCoupled());
 
-        auto hitOf = [this] (const ui::Knob& k) -> float
+        auto hitOf = [this] (const juce::String& identifier) -> float
         {
-            if (auto* par = owner.getState().getParameter (k.paramId))
+            if (auto* par = owner.getState().getParameter (identifier))
                 return par->convertFrom0to1 (par->getValue());
-            return 0.22f;
+            return params::kDefaultHit;
         };
-        viewA.setState (ta, hitOf (aHit), isCoupled());
-        viewB.setState (tb, hitOf (bHit), isCoupled());
+        viewA.setState (ta, hitOf (aHit.paramId), hitOf (aHit.paramId + "Y"), isCoupled());
+        viewB.setState (tb, hitOf (bHit.paramId), hitOf (bHit.paramId + "Y"), isCoupled());
     }
 
     void DooblrChromaEditor::timerCallback()
     {
-        auto hitOf = [this] (const ui::Knob& k) -> float
+        auto hitOf = [this] (const juce::String& identifier) -> float
         {
-            if (auto* par = owner.getState().getParameter (k.paramId))
+            if (auto* par = owner.getState().getParameter (identifier))
                 return par->convertFrom0to1 (par->getValue());
-            return 0.22f;
+            return params::kDefaultHit;
         };
-        viewA.setState (typeOf (aType), hitOf (aHit), isCoupled());
-        viewB.setState (typeOf (bType), hitOf (bHit), isCoupled());
+        viewA.setState (typeOf (aType), hitOf (aHit.paramId), hitOf (aHit.paramId + "Y"), isCoupled());
+        viewB.setState (typeOf (bType), hitOf (bHit.paramId), hitOf (bHit.paramId + "Y"), isCoupled());
         pickA.setType (typeOf (aType));
         pickB.setType (typeOf (bType));
         linkArt.setCoupled (isCoupled());

@@ -58,7 +58,7 @@ namespace dooblrchroma::dsp
     }
 
     void SynthEngine::ModalBank::setup (const ResonatorSettings& rs, float f0, float velocity,
-                                        float hitPos, float decayScale, float toneOffset, float sr)
+                                        float hitPos, float hitYPos, float decayScale, float toneOffset, float sr)
     {
         f0 = std::max (8.0f, f0);
         const int want = modeCount (rs.type, rs.density, f0, sr);
@@ -83,6 +83,7 @@ namespace dooblrchroma::dsp
         const float tone = rs.tone + toneOffset + tubeBright;
         const float material = isTube (rs.type) ? 0.0f : rs.material;
         const float hit = std::clamp (hitPos, 0.0f, 1.0f);
+        const float hitY = std::clamp (hitYPos, 0.0f, 1.0f);
 
         int written = 0;
         float amps[kMaxModes] {}, shapes[kMaxModes] {}, coupleShape[kMaxModes] {}, polesR[kMaxModes] {};
@@ -103,14 +104,18 @@ namespace dooblrchroma::dsp
             m.a2 = -r * r;
             m.freq = freq;
 
-            float shape = hitAmplitude (rs.type, i, ratios[i], hit);
+            float shape = hitAmplitude (rs.type, i, ratios[i], hit, hitY);
             // A tiny floor keeps a mode from vanishing at a node, but we still honour the shape.
             if (std::abs (shape) < 0.02f)
                 shape = (shape < 0.0f ? -0.02f : 0.02f);
             const float tilt = std::pow (std::max (ratios[i], 0.25f), tone / 6.0206f);
             shapes[written] = shape;
             amps[written] = shape * tilt;
-            coupleShape[written] = hitAmplitude (rs.type, i, ratios[i], 0.85f);
+            const float coupleX = (rs.type == ResType::drumhead)
+                                        ? 0.5f - 0.5f * kDrumCoupleRadius
+                                        : kCouplePickup;
+            const float coupleY = (rs.type == ResType::drumhead) ? 0.5f : kCouplePickup;
+            coupleShape[written] = hitAmplitude (rs.type, i, ratios[i], coupleX, coupleY);
             polesR[written] = r;
             ++written;
         }
@@ -557,11 +562,13 @@ namespace dooblrchroma::dsp
                 const float keyOffset = (note - 60.0f) * rs.key;
                 const float f0 = midiToHz (60.0f + rs.pitch + rs.cents * 0.01f + keyOffset)
                                * lv.pitchEnv;
-                float hit = rs.hit + rs.hitVel * (v.velocity - 0.5f) * 2.0f
-                            + rs.hitKey * (note - 60.0f) / 48.0f
-                            + rs.hitRnd * v.hitRnd[li][ri];
+                const float hitMod = rs.hitVel * (v.velocity - 0.5f) * 2.0f
+                                   + rs.hitKey * (note - 60.0f) / 48.0f
+                                   + rs.hitRnd * v.hitRnd[li][ri];
+                const float hit = rs.hit + hitMod;
+                const float hitY = rs.hitY + (hitIsPlanar (rs.type) && rs.type != ResType::drumhead ? hitMod : 0.0f);
                 const float decayScale = macroDecay * std::pow (2.0f, rs.decayKey * (note - 60.0f) / 24.0f);
-                bank.setup (rs, f0, v.velocity, hit, decayScale, macroTone, (float) sampleRate);
+                bank.setup (rs, f0, v.velocity, hit, hitY, decayScale, macroTone, (float) sampleRate);
             };
 
             for (int u = 0; u < unison; ++u)
@@ -589,11 +596,13 @@ namespace dooblrchroma::dsp
                         const float keyOffset = (note - 60.0f) * rs.key;
                         const float f0 = midiToHz (60.0f + rs.pitch + rs.cents * 0.01f + keyOffset + detune)
                                        * lv.pitchEnv;
-                        float hit = rs.hit + rs.hitVel * (v.velocity - 0.5f) * 2.0f
-                                    + rs.hitKey * (note - 60.0f) / 48.0f
-                                    + rs.hitRnd * v.hitRnd[li][ri];
+                        const float hitMod = rs.hitVel * (v.velocity - 0.5f) * 2.0f
+                                           + rs.hitKey * (note - 60.0f) / 48.0f
+                                           + rs.hitRnd * v.hitRnd[li][ri];
+                        const float hit = rs.hit + hitMod;
+                        const float hitY = rs.hitY + (hitIsPlanar (rs.type) && rs.type != ResType::drumhead ? hitMod : 0.0f);
                         const float decayScale = macroDecay * std::pow (2.0f, rs.decayKey * (note - 60.0f) / 24.0f);
-                        bank.setup (rs, f0, v.velocity, hit, decayScale, macroTone, (float) sampleRate);
+                        bank.setup (rs, f0, v.velocity, hit, hitY, decayScale, macroTone, (float) sampleRate);
                     };
                     setupDetuned (lv.unisons[(size_t) u].a, ls.a, 0);
                     setupDetuned (lv.unisons[(size_t) u].b, ls.b, 1);

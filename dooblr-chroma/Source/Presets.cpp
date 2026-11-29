@@ -2,6 +2,8 @@
 #include "PresetPaths.h"
 #include "Parameters.h"
 
+#include <cmath>
+
 namespace dooblrchroma::presets
 {
     namespace
@@ -357,14 +359,53 @@ namespace dooblrchroma::presets
         return patches;
     }
 
+    namespace
+    {
+        float plainOf (juce::AudioProcessorValueTreeState& state, const juce::String& identifier, float fallback)
+        {
+            if (auto* p = state.getParameter (identifier))
+                return p->convertFrom0to1 (p->getValue());
+            return fallback;
+        }
+
+        /** Factory tables are authored in pre-0.1.4 edge-to-centre hit units. */
+        void remapFactoryHits (juce::AudioProcessorValueTreeState& state)
+        {
+            const struct Slot { const char* type; const char* hit; const char* vel; const char* key; const char* rnd; const char* hitY; } slots[] = {
+                { params::id::l1_a_type, params::id::l1_a_hit, params::id::l1_a_hitVel, params::id::l1_a_hitKey, params::id::l1_a_hitRnd, params::id::l1_a_hitY },
+                { params::id::l1_b_type, params::id::l1_b_hit, params::id::l1_b_hitVel, params::id::l1_b_hitKey, params::id::l1_b_hitRnd, params::id::l1_b_hitY },
+                { params::id::l2_a_type, params::id::l2_a_hit, params::id::l2_a_hitVel, params::id::l2_a_hitKey, params::id::l2_a_hitRnd, params::id::l2_a_hitY },
+                { params::id::l2_b_type, params::id::l2_b_hit, params::id::l2_b_hitVel, params::id::l2_b_hitKey, params::id::l2_b_hitRnd, params::id::l2_b_hitY },
+            };
+            for (const auto& s : slots)
+            {
+                const bool drum = (int) std::lround (plainOf (state, s.type, 0.0f)) == params::kDrumheadTypeIndex;
+                const float oldHit = plainOf (state, s.hit, params::kLegacyHitDefault);
+                setReal (state, s.hit, params::legacyHitToPhysical (oldHit, drum));
+                setReal (state, s.hitY, params::legacyHitYToPhysical (oldHit, drum));
+                setReal (state, s.vel, params::legacyHitModToPhysical (plainOf (state, s.vel, 0.0f), drum));
+                setReal (state, s.key, params::legacyHitModToPhysical (plainOf (state, s.key, 0.0f), drum));
+                setReal (state, s.rnd, params::legacyHitModToPhysical (plainOf (state, s.rnd, 0.0f), drum));
+            }
+        }
+    }
+
     void apply (juce::AudioProcessorValueTreeState& state, const Factory& patch)
     {
         for (auto* p : state.processor.getParameters())
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
                 ranged->setValueNotifyingHost (ranged->getDefaultValue());
 
+        // Layout defaults are already physical. Restore the pre-0.1.4 default so a
+        // uniform remap of every resonator (including ones the patch leaves implicit)
+        // matches the 0.1.3 sound.
+        for (auto* identifier : { params::id::l1_a_hit, params::id::l1_b_hit, params::id::l2_a_hit, params::id::l2_b_hit })
+            setReal (state, identifier, params::kLegacyHitDefault);
+
         for (const auto& [identifier, value] : patch.values)
             setReal (state, identifier, value);
+
+        remapFactoryHits (state);
     }
 
     juce::File userDirectory()
@@ -397,6 +438,7 @@ namespace dooblrchroma::presets
         if (! tree.isValid())
             return {};
 
+        params::migrateStateTree (tree);
         state.replaceState (tree);
         return tree.getProperty ("presetName", file.getFileNameWithoutExtension()).toString();
     }

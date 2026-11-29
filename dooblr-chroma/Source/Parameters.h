@@ -4,7 +4,37 @@
 
 namespace dooblrchroma::params
 {
-    inline constexpr int stateVersion = 1;
+    inline constexpr int stateVersion = 2;
+
+    /** Pre-0.1.4 hit meaning: 0 = border / edge, 1 = centre.
+        DSP then mapped that to physical x = 0.02 + hit * 0.48 (drumhead used r = 1 - hit).
+        From 0.1.4, hit / hitY are physical coordinates on the object in [0, 1]. */
+    inline constexpr int kDrumheadTypeIndex = 4;
+    inline constexpr float kLegacyHitEpsilon = 0.02f;
+    inline constexpr float kLegacyHitSpan = 0.48f;
+    inline constexpr float kLegacyHitDefault = 0.22f;
+    inline constexpr float kDefaultHit = kLegacyHitEpsilon + kLegacyHitDefault * kLegacyHitSpan;
+
+    inline float legacyHitToPhysical (float oldHit, bool drumhead) noexcept
+    {
+        oldHit = juce::jlimit (0.0f, 1.0f, oldHit);
+        return drumhead ? oldHit * 0.5f : kLegacyHitEpsilon + oldHit * kLegacyHitSpan;
+    }
+
+    inline float legacyHitYToPhysical (float oldHit, bool drumhead) noexcept
+    {
+        oldHit = juce::jlimit (0.0f, 1.0f, oldHit);
+        return drumhead ? 0.5f : kLegacyHitEpsilon + oldHit * kLegacyHitSpan;
+    }
+
+    inline float legacyHitModToPhysical (float oldMod, bool drumhead) noexcept
+    {
+        return oldMod * (drumhead ? 0.5f : kLegacyHitSpan);
+    }
+
+    /** Migrate a saved APVTS tree in place. Reads stateVersion (missing = 1) and remaps
+        pre-0.1.4 edge-to-centre hit values to physical 0..1. Leaves version 2+ unchanged. */
+    void migrateStateTree (juce::ValueTree& tree);
 
     /** Parameter IDs. Append-only: never rename or reorder (hosts store automation by ID).
         Every ID below was added in 0.1.0. */
@@ -177,6 +207,12 @@ namespace dooblrchroma::params
         inline constexpr const char* l2_b_part2 = "l2_b_part2";
         inline constexpr const char* l2_b_part3 = "l2_b_part3";
         inline constexpr const char* l2_b_part4 = "l2_b_part4";
+
+        // 0.1.4 append-only: physical Y of the hit (plate, membrane, drumhead). Unused by 1D types.
+        inline constexpr const char* l1_a_hitY = "l1_a_hitY";
+        inline constexpr const char* l1_b_hitY = "l1_b_hitY";
+        inline constexpr const char* l2_a_hitY = "l2_a_hitY";
+        inline constexpr const char* l2_b_hitY = "l2_b_hitY";
 
     }
 

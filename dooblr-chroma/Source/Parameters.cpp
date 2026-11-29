@@ -1,5 +1,8 @@
 #include "Parameters.h"
 
+#include <cmath>
+#include <utility>
+
 namespace dooblrchroma::params
 {
     namespace
@@ -134,7 +137,7 @@ namespace dooblrchroma::params
                                                                      Attributes().withStringFromValueFunction (formatPct)));
             layout.add (std::make_unique<juce::AudioParameterFloat> (pidStr (idOf ("_hit")),
                                                                      label + " Hit",
-                                                                     juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.22f,
+                                                                     juce::NormalisableRange<float> (0.0f, 1.0f, 0.0001f), kDefaultHit,
                                                                      Attributes().withStringFromValueFunction (formatPct)));
             layout.add (std::make_unique<juce::AudioParameterFloat> (pidStr (idOf ("_hitVel")),
                                                                      label + " Hit Vel",
@@ -350,6 +353,76 @@ namespace dooblrchroma::params
         addResonator (layout, "l2_a", "L2 A", true,  1);
         addResonator (layout, "l2_b", "L2 B", false, 4);
 
+        // 0.1.4 append-only: physical Y of the strike, after every 0.1.0 parameter.
+        for (auto [identifier, name] : { std::pair<const char*, const char*> { id::l1_a_hitY, "L1 A Hit Y" },
+                                         { id::l1_b_hitY, "L1 B Hit Y" },
+                                         { id::l2_a_hitY, "L2 A Hit Y" },
+                                         { id::l2_b_hitY, "L2 B Hit Y" } })
+            layout.add (std::make_unique<juce::AudioParameterFloat> (pid (identifier), name,
+                                                                     juce::NormalisableRange<float> (0.0f, 1.0f, 0.0001f), kDefaultHit,
+                                                                     Attributes().withStringFromValueFunction (formatPct)));
+
         return layout;
+    }
+
+    namespace
+    {
+        juce::ValueTree paramNode (const juce::ValueTree& tree, const juce::String& identifier)
+        {
+            return tree.getChildWithProperty ("id", identifier);
+        }
+
+        float paramPlain (const juce::ValueTree& tree, const juce::String& identifier, float fallback)
+        {
+            const auto node = paramNode (tree, identifier);
+            if (! node.isValid())
+                return fallback;
+            return (float) node.getProperty ("value", fallback);
+        }
+
+        void setParamPlain (juce::ValueTree& tree, const juce::String& identifier, float value)
+        {
+            auto node = paramNode (tree, identifier);
+            if (node.isValid())
+            {
+                node.setProperty ("value", value, nullptr);
+                return;
+            }
+            juce::ValueTree child ("PARAM");
+            child.setProperty ("id", identifier, nullptr);
+            child.setProperty ("value", value, nullptr);
+            tree.appendChild (child, nullptr);
+        }
+
+        void migrateResonatorHit (juce::ValueTree& tree,
+                                  const char* typeId, const char* hitId, const char* velId,
+                                  const char* keyId, const char* rndId, const char* hitYId)
+        {
+            const int typ = (int) std::lround (paramPlain (tree, typeId, 0.0f));
+            const bool drum = typ == kDrumheadTypeIndex;
+            const float oldHit = paramPlain (tree, hitId, kLegacyHitDefault);
+            setParamPlain (tree, hitId, legacyHitToPhysical (oldHit, drum));
+            setParamPlain (tree, hitYId, legacyHitYToPhysical (oldHit, drum));
+            setParamPlain (tree, velId, legacyHitModToPhysical (paramPlain (tree, velId, 0.0f), drum));
+            setParamPlain (tree, keyId, legacyHitModToPhysical (paramPlain (tree, keyId, 0.0f), drum));
+            setParamPlain (tree, rndId, legacyHitModToPhysical (paramPlain (tree, rndId, 0.0f), drum));
+        }
+    }
+
+    void migrateStateTree (juce::ValueTree& tree)
+    {
+        const int version = (int) tree.getProperty ("stateVersion", 1);
+        if (version >= stateVersion)
+            return;
+
+        if (version < 2)
+        {
+            migrateResonatorHit (tree, id::l1_a_type, id::l1_a_hit, id::l1_a_hitVel, id::l1_a_hitKey, id::l1_a_hitRnd, id::l1_a_hitY);
+            migrateResonatorHit (tree, id::l1_b_type, id::l1_b_hit, id::l1_b_hitVel, id::l1_b_hitKey, id::l1_b_hitRnd, id::l1_b_hitY);
+            migrateResonatorHit (tree, id::l2_a_type, id::l2_a_hit, id::l2_a_hitVel, id::l2_a_hitKey, id::l2_a_hitRnd, id::l2_a_hitY);
+            migrateResonatorHit (tree, id::l2_b_type, id::l2_b_hit, id::l2_b_hitVel, id::l2_b_hitKey, id::l2_b_hitRnd, id::l2_b_hitY);
+        }
+
+        tree.setProperty ("stateVersion", stateVersion, nullptr);
     }
 }

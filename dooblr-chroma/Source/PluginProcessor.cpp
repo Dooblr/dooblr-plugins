@@ -32,7 +32,8 @@ namespace dooblrchroma
     X(l2_b_type) X(l2_b_density) X(l2_b_pitch) X(l2_b_cents) X(l2_b_key) X(l2_b_pLevel) \
     X(l2_b_pRate) X(l2_b_pVel) X(l2_b_decay) X(l2_b_decayKey) X(l2_b_decayVel) X(l2_b_release) \
     X(l2_b_material) X(l2_b_tone) X(l2_b_lowCut) X(l2_b_radius) X(l2_b_hit) X(l2_b_hitVel) \
-    X(l2_b_hitKey) X(l2_b_hitRnd) X(l2_b_part1) X(l2_b_part2) X(l2_b_part3) X(l2_b_part4)
+    X(l2_b_hitKey) X(l2_b_hitRnd) X(l2_b_part1) X(l2_b_part2) X(l2_b_part3) X(l2_b_part4) \
+    X(l1_a_hitY) X(l1_b_hitY) X(l2_a_hitY) X(l2_b_hitY)
 
     struct DooblrChromaProcessor::RawParameters
     {
@@ -146,6 +147,7 @@ namespace dooblrchroma
         s.layers[0].a.lowCut = f (r.l1_a_lowCut);
         s.layers[0].a.radius = f (r.l1_a_radius);
         s.layers[0].a.hit = f (r.l1_a_hit);
+        s.layers[0].a.hitY = f (r.l1_a_hitY);
         s.layers[0].a.hitVel = f (r.l1_a_hitVel);
         s.layers[0].a.hitKey = f (r.l1_a_hitKey);
         s.layers[0].a.hitRnd = f (r.l1_a_hitRnd);
@@ -171,6 +173,7 @@ namespace dooblrchroma
         s.layers[0].b.lowCut = f (r.l1_b_lowCut);
         s.layers[0].b.radius = f (r.l1_b_radius);
         s.layers[0].b.hit = f (r.l1_b_hit);
+        s.layers[0].b.hitY = f (r.l1_b_hitY);
         s.layers[0].b.hitVel = f (r.l1_b_hitVel);
         s.layers[0].b.hitKey = f (r.l1_b_hitKey);
         s.layers[0].b.hitRnd = f (r.l1_b_hitRnd);
@@ -200,6 +203,7 @@ namespace dooblrchroma
         s.layers[1].a.lowCut = f (r.l2_a_lowCut);
         s.layers[1].a.radius = f (r.l2_a_radius);
         s.layers[1].a.hit = f (r.l2_a_hit);
+        s.layers[1].a.hitY = f (r.l2_a_hitY);
         s.layers[1].a.hitVel = f (r.l2_a_hitVel);
         s.layers[1].a.hitKey = f (r.l2_a_hitKey);
         s.layers[1].a.hitRnd = f (r.l2_a_hitRnd);
@@ -225,6 +229,7 @@ namespace dooblrchroma
         s.layers[1].b.lowCut = f (r.l2_b_lowCut);
         s.layers[1].b.radius = f (r.l2_b_radius);
         s.layers[1].b.hit = f (r.l2_b_hit);
+        s.layers[1].b.hitY = f (r.l2_b_hitY);
         s.layers[1].b.hitVel = f (r.l2_b_hitVel);
         s.layers[1].b.hitKey = f (r.l2_b_hitKey);
         s.layers[1].b.hitRnd = f (r.l2_b_hitRnd);
@@ -314,6 +319,7 @@ namespace dooblrchroma
             return;
 
         auto tree = juce::ValueTree::fromXml (*xml);
+        params::migrateStateTree (tree);
         for (auto* p : getParameters())
             if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
                 if (! tree.getChildWithProperty ("id", ranged->paramID).isValid())

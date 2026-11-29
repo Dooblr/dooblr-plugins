@@ -30,7 +30,8 @@ namespace dooblrchroma::dsp
         float tone = -3.0f;
         float lowCut = 0.0f;
         float radius = 0.55f;
-        float hit = 0.22f;
+        float hit = 0.1256f;
+        float hitY = 0.1256f;
         float hitVel = 0.0f;
         float hitKey = 0.0f;
         float hitRnd = 0.0f;
@@ -115,7 +116,7 @@ namespace dooblrchroma::dsp
             float lastVel = 0, lastCoupleVel = 0;
 
             void clear();
-            void setup (const ResonatorSettings& rs, float f0, float velocity, float hitPos,
+            void setup (const ResonatorSettings& rs, float f0, float velocity, float hitPos, float hitYPos,
                         float decayScale, float toneOffset, float sampleRate);
             float process (float excitation, float coupleIn);
         };

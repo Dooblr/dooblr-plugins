@@ -127,7 +127,8 @@ namespace
         set (p, id::l1_a_material, 0.0f);
         set (p, id::l1_a_tone, 0.0f);
         set (p, id::l1_a_lowCut, 0.0f);
-        set (p, id::l1_a_hit, 0.22f);
+        set (p, id::l1_a_hit, params::kDefaultHit);
+        set (p, id::l1_a_hitY, params::kDefaultHit);
         set (p, id::malletStiffness, 0.7f);
         set (p, id::malletNoise, 0.0f);
     }
@@ -256,7 +257,7 @@ namespace
         check (p->getLatencySamples() == 0, "zero reported latency");
         check (p->getNumPrograms() >= 9, "Init plus at least 8 factory programs");
         check (p->getNumPrograms() >= 40, "40 factory programs (got " + std::to_string (p->getNumPrograms()) + ")");
-        check (juce::String (JucePlugin_VersionString) == "0.1.3", "version 0.1.3");
+        check (juce::String (JucePlugin_VersionString) == "0.1.4", "version 0.1.4");
         check ((int) p->getParameters().size() > 80, "a full parameter set is published");
     }
 
@@ -1136,6 +1137,340 @@ namespace
         }
     }
 
+
+    // Reimplementation of the pre-0.1.4 edge-to-centre hitAmplitude for migration checks.
+    float legacyHitAmplitude (dsp::ResType type, int modeIndex, float ratio, float position) noexcept
+    {
+        const float pos = std::clamp (position, 0.0f, 1.0f);
+        const float x = 0.02f + pos * 0.48f;
+        switch (type)
+        {
+            case dsp::ResType::string:
+            case dsp::ResType::openTube:
+            case dsp::ResType::manual:
+            {
+                const float n = (type == dsp::ResType::manual) ? ratio : (float) (modeIndex + 1);
+                return std::sin (n * 3.14159265358979323846f * x);
+            }
+            case dsp::ResType::closedTube:
+            {
+                const float harmonic = (float) (2 * modeIndex + 1);
+                return std::cos (harmonic * 3.14159265358979323846f * x * 0.5f);
+            }
+            case dsp::ResType::bar:
+            case dsp::ResType::marimba:
+            {
+                const float kn = 3.14159265358979323846f * (float) (modeIndex + 1);
+                return std::sin (kn * x) + 0.15f * std::sin (2.0f * kn * x);
+            }
+            case dsp::ResType::plate:
+            case dsp::ResType::membrane:
+            {
+                const int m = 1 + modeIndex / 4;
+                const int n = 1 + (modeIndex % 4);
+                return std::sin ((float) m * 3.14159265358979323846f * x)
+                     * std::sin ((float) n * 3.14159265358979323846f * x);
+            }
+            case dsp::ResType::drumhead:
+            {
+                const float r = 1.0f - pos;
+                const float arg = std::min (2.4f * ratio * r, 20.0f);
+                // Mirror Modes.cpp's besselJ0 by comparing through the public API at the migrated point.
+                juce::ignoreUnused (arg);
+                return dsp::hitAmplitude (type, modeIndex, ratio,
+                                          params::legacyHitToPhysical (pos, true),
+                                          params::legacyHitYToPhysical (pos, true));
+            }
+        }
+        return 1.0f;
+    }
+
+    void paintView (ui::ResonatorView& view)
+    {
+        if (view.getWidth() <= 0 || view.getHeight() <= 0)
+            return;
+        juce::Image img (juce::Image::ARGB, view.getWidth(), view.getHeight(), true);
+        juce::Graphics g (img);
+        view.paint (g);
+    }
+
+
+    std::vector<double> spectrumAt (Processor& p, float hit, float hitY, dsp::ResType type)
+    {
+        dryScientific (p);
+        set (p, id::l1_a_type, (float) (int) type);
+        set (p, id::l1_a_hit, hit);
+        set (p, id::l1_a_hitY, hitY);
+        set (p, id::l1_a_density, 2.0f); // 30 modes
+        const auto r = render (p, (int) defaultRate, { { 256, on (60, 1.0f) } });
+        const size_t from = 256;
+        const size_t count = 8192;
+        std::vector<double> mags;
+        for (double f = 80.0; f < 8000.0; f *= 1.12246) // 1/6 octave
+            mags.push_back (toneMag (r.left, defaultRate, f, from, count));
+        return mags;
+    }
+
+    double spectrumDistance (const std::vector<double>& a, const std::vector<double>& b)
+    {
+        double num = 0.0, den = 0.0;
+        for (size_t i = 0; i < a.size(); ++i)
+        {
+            num += (a[i] - b[i]) * (a[i] - b[i]);
+            den += a[i] * a[i] + b[i] * b[i];
+        }
+        return den > 0.0 ? std::sqrt (num / den) : 0.0;
+    }
+
+    void testHitRange()
+    {
+        // DSP: a migrated pre-0.1.4 hit reproduces the old mode-shape values.
+        const float oldHit = 0.22f;
+        const float newX = params::legacyHitToPhysical (oldHit, false);
+        const float newY = params::legacyHitYToPhysical (oldHit, false);
+        check (std::abs (newX - 0.1256f) < 1.0e-6f, "legacy 0.22 maps to physical 0.1256");
+        const dsp::ResType types[] = {
+            dsp::ResType::string, dsp::ResType::bar, dsp::ResType::marimba, dsp::ResType::plate,
+            dsp::ResType::membrane, dsp::ResType::openTube, dsp::ResType::closedTube, dsp::ResType::manual
+        };
+        int mismatches = 0;
+        for (auto type : types)
+            for (int i = 0; i < 8; ++i)
+            {
+                const float ratio = (type == dsp::ResType::manual) ? (float) (i + 1) : (float) (i + 1);
+                const float legacy = legacyHitAmplitude (type, i, ratio, oldHit);
+                const float now = dsp::hitAmplitude (type, i, ratio, newX, newY);
+                if (std::abs (legacy - now) > 1.0e-5f)
+                    ++mismatches;
+            }
+        check (mismatches == 0, "migrated physical hit matches pre-0.1.4 shapes ("
+               + std::to_string (mismatches) + " mismatches)");
+
+        // Drumhead: r = 1 - oldHit is recovered from cartesian (oldHit/2, 0.5).
+        {
+            const float dx = params::legacyHitToPhysical (0.22f, true);
+            const float dy = params::legacyHitYToPhysical (0.22f, true);
+            const float r = 2.0f * std::sqrt ((dx - 0.5f) * (dx - 0.5f) + (dy - 0.5f) * (dy - 0.5f));
+            check (std::abs (r - (1.0f - 0.22f)) < 1.0e-5f, "drumhead migration preserves radius (r=" + fmt (r, 4) + ")");
+        }
+
+        // stateVersion 1 sessions migrate hit, hitY and hit-mod depths.
+        {
+            juce::ValueTree tree ("STATE");
+            tree.setProperty ("stateVersion", 1, nullptr);
+            auto add = [&] (const char* identifier, float v)
+            {
+                juce::ValueTree child ("PARAM");
+                child.setProperty ("id", identifier, nullptr);
+                child.setProperty ("value", v, nullptr);
+                tree.appendChild (child, nullptr);
+            };
+            add (id::l1_a_type, 0.0f);
+            add (id::l1_a_hit, 0.22f);
+            add (id::l1_a_hitVel, 1.0f);
+            add (id::l1_a_hitKey, -0.5f);
+            add (id::l1_a_hitRnd, 0.4f);
+            add (id::l1_b_type, (float) params::kDrumheadTypeIndex);
+            add (id::l1_b_hit, 0.85f);
+            params::migrateStateTree (tree);
+            check ((int) tree.getProperty ("stateVersion") == 2, "migrate writes stateVersion 2");
+            auto plain = [&] (const char* identifier) -> float
+            {
+                return (float) tree.getChildWithProperty ("id", identifier).getProperty ("value");
+            };
+            check (std::abs (plain (id::l1_a_hit) - params::kDefaultHit) < 1.0e-6f, "string hit 0.22 migrates to 0.1256");
+            check (std::abs (plain (id::l1_a_hitY) - params::kDefaultHit) < 1.0e-6f, "string hitY follows the diagonal");
+            check (std::abs (plain (id::l1_a_hitVel) - 0.48f) < 1.0e-6f, "hitVel scales by 0.48");
+            check (std::abs (plain (id::l1_a_hitKey) - (-0.5f * 0.48f)) < 1.0e-6f, "hitKey scales by 0.48");
+            check (std::abs (plain (id::l1_a_hitRnd) - 0.4f * 0.48f) < 1.0e-6f, "hitRnd scales by 0.48");
+            check (std::abs (plain (id::l1_b_hit) - 0.425f) < 1.0e-6f, "drum hit 0.85 migrates to 0.425");
+            check (std::abs (plain (id::l1_b_hitY) - 0.5f) < 1.0e-6f, "drum hitY sits on the diameter");
+            params::migrateStateTree (tree);
+            check (std::abs (plain (id::l1_a_hit) - params::kDefaultHit) < 1.0e-6f, "version 2 is not remapped twice");
+        }
+
+        // A version-1 processor state loads with the same sound as a fresh default.
+        {
+            auto fresh = makeProcessor();
+            juce::MemoryBlock current;
+            fresh->getStateInformation (current);
+            constexpr juce::uint32 kMagicXml = 0x21324356;
+            auto xmlFromState = [] (const void* data, int size) -> std::unique_ptr<juce::XmlElement>
+            {
+                if (size <= 8 || juce::ByteOrder::littleEndianInt (data) != kMagicXml)
+                    return {};
+                const auto stringLength = (int) juce::ByteOrder::littleEndianInt (juce::addBytesToPointer (data, 4));
+                if (stringLength <= 0)
+                    return {};
+                return juce::parseXML (juce::String::fromUTF8 (static_cast<const char*> (data) + 8,
+                                                               juce::jmin (size - 8, stringLength)));
+            };
+            auto xmlToState = [] (const juce::XmlElement& xml, juce::MemoryBlock& dest)
+            {
+                {
+                    juce::MemoryOutputStream out (dest, false);
+                    out.writeInt ((int) kMagicXml);
+                    out.writeInt (0);
+                    xml.writeTo (out, juce::XmlElement::TextFormat().singleLine());
+                    out.writeByte (0);
+                }
+                static_cast<juce::uint32*> (dest.getData())[1]
+                    = juce::ByteOrder::swapIfBigEndian ((juce::uint32) dest.getSize() - 9);
+            };
+            const auto xml = xmlFromState (current.getData(), (int) current.getSize());
+            check (xml != nullptr, "fresh state serialises");
+            if (xml != nullptr)
+            {
+                auto tree = juce::ValueTree::fromXml (*xml);
+                tree.setProperty ("stateVersion", 1, nullptr);
+                auto setPlain = [&] (const char* identifier, float v)
+                {
+                    auto node = tree.getChildWithProperty ("id", identifier);
+                    if (node.isValid())
+                        node.setProperty ("value", v, nullptr);
+                };
+                setPlain (id::l1_a_type, 0.0f);
+                setPlain (id::l1_a_hit, 0.22f);
+                // Drop hitY so a 0.1.3 session is represented honestly.
+                auto hitY = tree.getChildWithProperty ("id", id::l1_a_hitY);
+                if (hitY.isValid())
+                    tree.removeChild (hitY, nullptr);
+                if (const auto out = tree.createXml())
+                {
+                    juce::MemoryBlock legacy;
+                    xmlToState (*out, legacy);
+                    auto loaded = makeProcessor();
+                    loaded->setStateInformation (legacy.getData(), (int) legacy.getSize());
+                    check (std::abs (get (*loaded, id::l1_a_hit) - params::kDefaultHit) < 1.0e-4f,
+                           "setStateInformation migrates hit 0.22 -> 0.1256 (got "
+                               + fmt (get (*loaded, id::l1_a_hit), 4) + ")");
+                    check (std::abs (get (*loaded, id::l1_a_hitY) - params::kDefaultHit) < 1.0e-4f,
+                           "setStateInformation fills hitY from the migrated hit");
+                    dryScientific (*fresh);
+                    dryScientific (*loaded);
+                    const auto a = render (*fresh, 24000, { { 256, on (60, 1.0f) } });
+                    const auto b = render (*loaded, 24000, { { 256, on (60, 1.0f) } });
+                    double num = 0.0, den = 0.0;
+                    for (size_t i = 0; i < a.left.size(); ++i)
+                    {
+                        const double d = (double) a.left[i] - (double) b.left[i];
+                        num += d * d;
+                        den += (double) a.left[i] * a.left[i];
+                    }
+                    const double rel = den > 0.0 ? std::sqrt (num / den) : 0.0;
+                    check (rel < 0.02, "migrated 0.1.3 default hit sounds like 0.1.4 default (rel " + fmt (rel, 4) + ")");
+                }
+            }
+        }
+
+        // Pixel-to-param round-trip at the edges, and the handle travels the full drawing.
+        {
+            ui::ResonatorView view;
+            view.setBounds (0, 0, 240, 160);
+            const dsp::ResType all[] = {
+                dsp::ResType::string, dsp::ResType::bar, dsp::ResType::marimba, dsp::ResType::plate,
+                dsp::ResType::drumhead, dsp::ResType::membrane, dsp::ResType::openTube,
+                dsp::ResType::closedTube, dsp::ResType::manual
+            };
+            for (auto type : all)
+            {
+                const auto name = std::string (dsp::resTypeName (type));
+                const float edgeY0 = (type == dsp::ResType::drumhead) ? 0.5f : 0.0f;
+                const float edgeY1 = (type == dsp::ResType::drumhead) ? 0.5f : 1.0f;
+                view.setState (type, 0.0f, edgeY0, false);
+                paintView (view);
+                const auto m0 = view.getHitMarker();
+                const auto back0 = view.hitAt (m0);
+                check (back0.x <= 0.02f, name + " marker at hit=0 maps back to ~0 (got " + fmt (back0.x, 3) + ")");
+                if (dsp::hitIsPlanar (type))
+                    check (std::abs (back0.y - edgeY0) <= 0.02f,
+                           name + " marker at start maps Y back (got " + fmt (back0.y, 3) + ")");
+
+                view.setState (type, 1.0f, edgeY1, false);
+                paintView (view);
+                const auto m1 = view.getHitMarker();
+                const auto back1 = view.hitAt (m1);
+                check (back1.x >= 0.98f, name + " marker at hit=1 maps back to ~1 (got " + fmt (back1.x, 3) + ")");
+                if (dsp::hitIsPlanar (type))
+                    check (std::abs (back1.y - edgeY1) <= 0.02f,
+                           name + " marker at far edge maps Y back (got " + fmt (back1.y, 3) + ")");
+
+                const float spanX = std::abs (m1.x - m0.x);
+                const float spanY = (type == dsp::ResType::drumhead) ? 0.0f : std::abs (m1.y - m0.y);
+                // Full-range travel: not the old half-axis (border -> centre).
+                if (type == dsp::ResType::plate || type == dsp::ResType::membrane)
+                {
+                    check (spanX >= 70.0f, name + " handle covers the full width (dx=" + fmt (spanX, 1) + ")");
+                    check (spanY >= 50.0f, name + " handle covers the full height (dy=" + fmt (spanY, 1) + ")");
+                }
+                else if (type == dsp::ResType::drumhead)
+                {
+                    check (spanX >= 70.0f, name + " handle covers the full diameter in X (dx=" + fmt (spanX, 1) + ")");
+                    view.setState (type, 0.5f, 0.0f, false);
+                    paintView (view);
+                    const auto top = view.getHitMarker();
+                    view.setState (type, 0.5f, 1.0f, false);
+                    paintView (view);
+                    const auto bot = view.getHitMarker();
+                    const auto backTop = view.hitAt (top), backBot = view.hitAt (bot);
+                    check (std::abs (backTop.x - 0.5f) <= 0.02f && backTop.y <= 0.02f,
+                           name + " top rim round-trips (got " + fmt (backTop.x, 3) + "," + fmt (backTop.y, 3) + ")");
+                    check (std::abs (backBot.x - 0.5f) <= 0.02f && backBot.y >= 0.98f,
+                           name + " bottom rim round-trips (got " + fmt (backBot.x, 3) + "," + fmt (backBot.y, 3) + ")");
+                    check (std::abs (bot.y - top.y) >= 70.0f,
+                           name + " handle covers the full diameter in Y (dy=" + fmt (std::abs (bot.y - top.y), 1) + ")");
+                }
+                else
+                {
+                    check (spanX >= 140.0f, name + " handle covers the full length (dx=" + fmt (spanX, 1) + ")");
+                }
+
+                // A mid point on the object maps near 0.5, and the marker sits on that point.
+                view.setState (type, 0.5f, 0.5f, false);
+                paintView (view);
+                const auto mid = view.getHitMarker();
+                const auto backMid = view.hitAt (mid);
+                check (std::abs (backMid.x - 0.5f) <= 0.02f,
+                       name + " mid marker round-trips X (got " + fmt (backMid.x, 3) + ")");
+                if (dsp::hitIsPlanar (type))
+                    check (std::abs (backMid.y - 0.5f) <= 0.02f,
+                           name + " mid marker round-trips Y (got " + fmt (backMid.y, 3) + ")");
+            }
+        }
+
+        // Audible spectral change across the full physical range (not just the old half).
+        {
+            auto p = makeProcessor();
+            const auto sNear = spectrumAt (*p, 0.08f, 0.08f, dsp::ResType::string);
+            const auto sMid  = spectrumAt (*p, 0.50f, 0.50f, dsp::ResType::string);
+            const auto sFar  = spectrumAt (*p, 0.92f, 0.92f, dsp::ResType::string);
+            const double dNearMid = spectrumDistance (sNear, sMid);
+            const double dMidFar  = spectrumDistance (sMid,  sFar);
+            check (dNearMid > 0.15, "string near-end vs centre differs spectrally (d=" + fmt (dNearMid, 3) + ")");
+            check (dMidFar  > 0.15, "string centre vs far-end differs spectrally (d=" + fmt (dMidFar, 3) + ")");
+
+            const auto pDiag = spectrumAt (*p, 0.15f, 0.15f, dsp::ResType::plate);
+            const auto pCentre = spectrumAt (*p, 0.50f, 0.50f, dsp::ResType::plate);
+            const auto pOff = spectrumAt (*p, 0.15f, 0.50f, dsp::ResType::plate);
+            const auto pFar = spectrumAt (*p, 0.90f, 0.20f, dsp::ResType::plate);
+            const double dPc = spectrumDistance (pDiag, pCentre);
+            const double dPo = spectrumDistance (pDiag, pOff);
+            const double dPf = spectrumDistance (pCentre, pFar);
+            check (dPc > 0.12, "plate corner vs centre differs spectrally (d=" + fmt (dPc, 3) + ")");
+            check (dPo > 0.08, "plate mid-side vs corner is a distinct hit (d=" + fmt (dPo, 3) + ")");
+            check (dPf > 0.12, "plate far side vs centre differs spectrally (d=" + fmt (dPf, 3) + ")");
+
+            const auto dEdge = spectrumAt (*p, 0.08f, 0.50f, dsp::ResType::drumhead);
+            const auto dMidR = spectrumAt (*p, 0.30f, 0.50f, dsp::ResType::drumhead);
+            const auto dCentre = spectrumAt (*p, 0.50f, 0.50f, dsp::ResType::drumhead);
+            const double dEM = spectrumDistance (dEdge, dMidR);
+            const double dMC = spectrumDistance (dMidR, dCentre);
+            check (dEM > 0.08, "drumhead edge vs mid-radius differs spectrally (d=" + fmt (dEM, 3) + ")");
+            check (dMC > 0.08, "drumhead mid-radius vs centre differs spectrally (d=" + fmt (dMC, 3) + ")");
+        }
+    }
+
+
     struct TestCase { const char* name; std::function<void()> run; };
 }
 
@@ -1163,6 +1498,7 @@ int main (int argc, char** argv)
         { "gain staging",                testGainStaging },
         { "click-free on/off",           testClickFree },
         { "editor layout",               testEditor },
+        { "hit range",                   testHitRange },
     };
 
     int failedTests = 0;

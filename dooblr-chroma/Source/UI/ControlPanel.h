@@ -76,22 +76,25 @@ namespace dooblrchroma::ui
     {
     public:
         ResonatorView();
-        void setState (dsp::ResType type, float hitPosition, bool coupled);
+        void setState (dsp::ResType type, float hitPosition, float hitYPosition, bool coupled);
         dsp::ResType getType() const noexcept { return type; }
         float getHit() const noexcept { return hit; }
+        float getHitY() const noexcept { return hitY; }
         juce::Point<float> getHitMarker() const;
-        std::function<void (float)> onHitChanged;
+        /** Map a view-local point to a physical hit in [0, 1] on each axis. */
+        juce::Point<float> hitAt (juce::Point<float> p) const;
+        std::function<void (float, float)> onHitChanged;
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
         void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
 
     private:
-        float hitAt (juce::Point<float> p) const;
         void dragTo (juce::Point<float> p);
 
         dsp::ResType type = dsp::ResType::string;
-        float hit = 0.22f;
+        float hit = 0.1256f;
+        float hitY = 0.1256f;
         bool coupled = false;
         juce::Point<float> marker;
         bool dragging = false;
