@@ -927,3 +927,44 @@ test('LiveAPI mock throws if set or call is invoked while inNotification is true
   assert.ok(t.live.slots[0].clip);
 });
 
+test('CLIP Generate writes octave-shifted notes and LIVE defers octave to the next chord', () => {
+  const t = loadController({ slots: [0, 0, 0] });
+  t.ctx.init();
+  t.ctx.generate();
+  const a = t.live.slots[0].clip;
+  assert.ok(a && a.notes.length);
+  assert.ok(!a.name.includes('+1') && !a.name.includes('+2') && !/Oct/.test(a.name));
+  const p0 = a.notes.map((n) => n.pitch);
+  t.ctx.param('octave', 4); // tab index for +2
+  assert.equal(t.ctx.settings.octave, 2);
+  t.ctx.write();
+  const b = t.live.slots[1].clip;
+  assert.ok(b);
+  assert.match(b.name, /\u00B7 \+2$/);
+  assert.equal(b.notes.length, a.notes.length);
+  b.notes.forEach((n, i) => {
+    const want = Math.max(0, Math.min(127, p0[i] + 24));
+    assert.equal(n.pitch, want);
+  });
+
+  // LIVE: octave is a boundary param — mid-chord MIDI stays put until the next chord.
+  const live = loadController({ slots: [0, 0] });
+  live.ctx.init();
+  live.ctx.param('playmode', 1);
+  live.ctx.generate();
+  live.ctx.clock(1, 0, 4, 120);
+  const mid = live.midi().filter((m) => m[1] === 144).map((m) => m[2]);
+  assert.ok(mid.length >= 1, 'LIVE started with note-ons');
+  live.ctx.param('octave', 3); // +1
+  assert.match(live.lastState().status, /next chord/);
+  const afterSet = live.midi().filter((m) => m[1] === 144).map((m) => m[2]);
+  // clock mid-chord should not emit a new attack of the +12 pitches
+  live.ctx.clock(1, 2, 4, 120);
+  const midOn = live.midi().slice();
+  const newOns = midOn.filter((m) => m[1] === 144).length;
+  assert.equal(newOns, mid.length, 'no extra note-ons mid-chord after octave change');
+  live.ctx.clock(1, 4, 4, 120);
+  const laterOns = live.midi().filter((m) => m[1] === 144).map((m) => m[2]);
+  // After the boundary there should be new ons (next chord, +1 octave build).
+  assert.ok(laterOns.length > mid.length, 'next chord emits new note-ons');
+});

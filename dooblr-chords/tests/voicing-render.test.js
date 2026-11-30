@@ -11,11 +11,13 @@ test('every note is a valid MIDI note (0..127) at extreme settings', () => {
   for (const register of [36, 72]) {
     for (const spread of [0, 50, 100]) {
       for (const bass of [0, 1]) {
-        for (const seed of SEEDS.slice(0, 20)) {
-          const b = E.build({ root: seed % 12, mode: seed % 7, length: 16, color: 100, chromatic: 100, register, spread, bass, velocity: 127, humanize: 100, seed });
-          for (const n of b.notes) {
-            assert.ok(Number.isInteger(n.pitch) && n.pitch >= 0 && n.pitch <= 127, 'pitch ' + n.pitch);
-            assert.ok(n.velocity >= 1 && n.velocity <= 127, 'velocity ' + n.velocity);
+        for (const octave of [-2, 0, 2]) {
+          for (const seed of SEEDS.slice(0, 20)) {
+            const b = E.build({ root: seed % 12, mode: seed % 7, length: 16, color: 100, chromatic: 100, register, spread, bass, velocity: 127, humanize: 100, seed, octave });
+            for (const n of b.notes) {
+              assert.ok(Number.isInteger(n.pitch) && n.pitch >= 0 && n.pitch <= 127, 'pitch ' + n.pitch);
+              assert.ok(n.velocity >= 1 && n.velocity <= 127, 'velocity ' + n.velocity);
+            }
           }
         }
       }

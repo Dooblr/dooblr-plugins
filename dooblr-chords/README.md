@@ -5,7 +5,7 @@ functional chord progressions and writes each one as a new MIDI clip into the
 next empty Session View clip slot on its own track, so variations pile up
 down the track.
 
-Version 0.8.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
+Version 0.9.0. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
 (Apple Silicon). The device uses only the classic `js`/`jsui` objects (ES5) and
 `live.*` controls.
 
@@ -15,6 +15,14 @@ Version 0.8.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
   Lydian, Mixolydian and Harmonic Minor.
 * **Length** of 2 to 16 chords (default 4). **Bars per Chord** of ½, 1 or 2
   (default 1).
+* **Octave** (-2 to +2, default 0) on the main view transposes every generated
+  MIDI note by whole octaves, in both CLIP (written Session clips) and LIVE
+  (realtime) modes. Notes are clamped to MIDI 0–127. In LIVE the change
+  applies at the next chord, so already-sounding notes are not retuned
+  mid-chord and every note-on still gets exactly one matching note-off.
+  Pitch classes are unchanged, so the harmony bus does not need an octave
+  field: receivers keep snapping incoming notes as before. When Octave is
+  not 0, the clip name gains a suffix such as `· +1` or `· -2`.
 * **Color** (0 to 100) colours the tones of the chord type Notes has chosen:
   sus or add variants, and (when Notes is 9th or 11th) altered tensions,
   skipping avoid notes. It does not change how many notes each chord has.
@@ -376,6 +384,10 @@ the files in `device/`, because they are generated.
 * `set` on the `srcinfo` comment and on the Root, Mode and Length controls
   (changes them without output; the js updates its own settings), and
   `active 0` dimming the `live.tab` VAR/B.
+* The 0.9.0 Octave switch and larger main view (device width 620): the
+  saved `octave` parameter lives in the parent patcher; CLIP and LIVE
+  output are shifted by 12×octave and clamped 0–127; LIVE applies the
+  change at the next chord.
 * The 0.8.1 restore/LiveAPI hardening: saved live.* parameters stay in the
   parent patcher (the Advanced window uses `parameter_enable 0` UI clones),
   `live.thisdevice` defers observer bind, clock start and any `set` on

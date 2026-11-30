@@ -41,7 +41,7 @@ var S = DC.scheduler;
 
 var PARAM_NAMES = ['root', 'mode', 'length', 'duration', 'color', 'chromatic',
   'register', 'spread', 'bass', 'velocity', 'humanize', 'seed', 'kind', 'lead', 'density', 'notes',
-  'playmode', 'evolve', 'buschan', 'spice'];
+  'playmode', 'evolve', 'buschan', 'spice', 'octave'];
 
 var settings = E.normalize(E.DEFAULTS);
 var locks = [];
@@ -66,11 +66,12 @@ var BUTTON_HINTS = {
   kind: 'VAR writes a variation of the source: same key, length and rhythm, some chords swapped. B writes a contrasting B section that leads back to the source.',
   lead: 'LEAD writes a monophonic melody over the chord progression instead of the chords themselves. The same seed, key, length and locks shape the line.',
   spice: 'Spice is a macro for how adventurous the progression is. It sets Color and Chromatic together along a fixed curve. The individual Color and Chromatic knobs stay in the Advanced window.',
+  octave: 'Octave transposes the generated progression by whole octaves (-2 to +2) in CLIP (written clips) and LIVE (realtime) modes. In LIVE the change applies at the next chord, so every note-on still gets exactly one matching note-off. Pitch classes are unchanged, so receivers keep snapping correctly.',
   notes: 'Notes sets the chord type: a triad (3 notes), 7th (4), 9th (5) or 11th (6). Color and Spice still colour the tones — alterations, borrowed chords and substitutions — but they do not change how many notes each chord has. When Bass is on, the bass is one of those notes: it takes the root out of the upper voicing, so a triad still has three sounding voices. A slash bass is also one of the N.'
 };
 
 // The compact source chip on the main view (hidden when no source is loaded).
-var BADGE_RECT = [268, 16, 124, 20];
+var BADGE_RECT = [504, 2, 108, 22];
 var badgeOn = false;
 
 // Spice macro: never apply Spice -> Color/Chromatic, and never setControl
@@ -103,7 +104,7 @@ var lastHarmonyAt = 0;
 var BOUNDARY_PARAMS = {
   root: 1, mode: 1, length: 1, duration: 1, color: 1, chromatic: 1, spice: 1, notes: 1,
   register: 1, spread: 1, bass: 1, velocity: 1, humanize: 1, density: 1, lead: 1,
-  kind: 1, seed: 1
+  kind: 1, seed: 1, octave: 1
 };
 
 function isLive() { return !!settings.playmode; }
@@ -204,6 +205,7 @@ function param(name, value) {
   }
   var before = settings[name];
   if (name === 'notes') { value = E.notesFromTab(value); }
+  if (name === 'octave') { value = E.octaveFromTab(value); }
   settings[name] = value;
   settings = E.normalize(settings);
   if (name === 'kind' && settings.kind !== before && source) { locks = []; }
@@ -559,6 +561,7 @@ function refresh() {
 
 function controlValue(varname, value) {
   if (varname === 'notes') { return E.tabFromNotes(value); }
+  if (varname === 'octave') { return E.tabFromOctave(value); }
   return value;
 }
 

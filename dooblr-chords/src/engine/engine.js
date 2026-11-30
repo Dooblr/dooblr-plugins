@@ -5,7 +5,7 @@ DC.engine = (function () {
   var T = DC.theory, C = DC.chords, G = DC.generator, V = DC.voicing, RN = DC.render;
   var A = DC.analysis, DV = DC.derive, MF = DC.midifile, L = DC.lead;
 
-  var VERSION = '0.8.1';
+  var VERSION = '0.9.0';
   var KINDS = [{ id: 'var', label: 'VAR', long: 'Variation' }, { id: 'b', label: 'B', long: 'B section' }];
   var DURATIONS = [
     { label: '1/2', beats: 2 },
@@ -18,7 +18,7 @@ DC.engine = (function () {
     root: 0, mode: 1, length: 4, duration: 1, color: 35, chromatic: 10,
     register: 60, spread: 25, bass: 1, velocity: 100, humanize: 0, seed: 1, kind: 0,
     lead: 0, density: 50, notes: 3,
-    playmode: 0, evolve: 0, buschan: 0, spice: 35
+    playmode: 0, evolve: 0, buschan: 0, spice: 35, octave: 0
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -63,14 +63,50 @@ DC.engine = (function () {
     o.evolve = clamp(Math.round(o.evolve), 0, 3);
     o.buschan = clamp(Math.round(o.buschan), 0, 3);
     o.spice = clamp(Math.round(o.spice), 0, 100);
+    o.octave = clamp(Math.round(o.octave), -2, 2);
     return o;
+  }
+
+  // The main-view Octave tab is -2, -1, 0, +1, +2 (indices 0..4).
+  // The engine and the saved musical value are whole octaves -2..+2.
+  function octaveFromTab(i) { return clamp(Math.round(+i || 0), 0, 4) - 2; }
+  function tabFromOctave(n) { return clamp(Math.round(+n || 0), -2, 2) + 2; }
+
+  function clampMidi(p) {
+    p = Math.round(+p);
+    if (p < 0) { return 0; }
+    if (p > 127) { return 127; }
+    return p;
+  }
+
+  // Shift generated clip / LIVE notes by whole octaves and clamp to MIDI 0..127.
+  // Pitch classes are unchanged unless a note hits the 0 or 127 wall.
+  // Voicings are left alone so the harmony bus (pitch classes, bassMidi at
+  // register) stays correct for receivers.
+  function transposeMidiNotes(notes, oct) {
+    var d = Math.round(+oct || 0) * 12, i, n, k, out;
+    if (!notes || !notes.length) { return notes; }
+    if (!d) { return notes; }
+    out = [];
+    for (i = 0; i < notes.length; i++) {
+      n = {};
+      for (k in notes[i]) { if (notes[i].hasOwnProperty(k)) { n[k] = notes[i][k]; } }
+      n.pitch = clampMidi(notes[i].pitch + d);
+      out.push(n);
+    }
+    return out;
+  }
+
+  function octaveSuffix(o) {
+    if (!o || !o.octave) { return ''; }
+    return ' \u00B7 ' + (o.octave > 0 ? ('+' + o.octave) : String(o.octave));
   }
 
   // "C min · 4 · TRI · Col35 Chr10"  (ASCII key name; the dot is U+00B7)
   function clipName(s) {
     var o = normalize(s);
     var name = T.keyNameAscii(o.root, o.mode) + ' ' + T.MODES[o.mode].short + ' \u00B7 ' + o.length +
-      ' \u00B7 ' + notesLabel(o.notes) + ' \u00B7 Col' + o.color + ' Chr' + o.chromatic;
+      ' \u00B7 ' + notesLabel(o.notes) + ' \u00B7 Col' + o.color + ' Chr' + o.chromatic + octaveSuffix(o);
     return o.lead ? ('Lead \u00B7 ' + name) : name;
   }
 
@@ -83,7 +119,7 @@ DC.engine = (function () {
     if (nm.length > 18) { nm = nm.substring(0, 17) + '\u2026'; }
     var kind = KINDS[o.kind].label + (o.kind === 1 && region ? ' ' + region.id.replace(/\u266D/g, 'b') : '');
     var name = nm + ' \u00B7 ' + kind + ' \u00B7 ' + T.keyNameAscii(o.root, o.mode) + ' ' + T.MODES[o.mode].short +
-      ' \u00B7 ' + notesLabel(o.notes) + ' \u00B7 Col' + o.color + ' Chr' + o.chromatic;
+      ' \u00B7 ' + notesLabel(o.notes) + ' \u00B7 Col' + o.color + ' Chr' + o.chromatic + octaveSuffix(o);
     return o.lead ? ('Lead \u00B7 ' + name) : name;
   }
 
@@ -151,6 +187,7 @@ DC.engine = (function () {
     var notes = o.lead
       ? L.notes(chords, o, { chordBeats: beats, slots: slots, lengthBeats: lengthBeats })
       : RN.notes(voicings, { chordBeats: beats, velocity: o.velocity, humanize: o.humanize, seed: o.seed, slots: slots });
+    notes = transposeMidiNotes(notes, o.octave);
     var display = [];
     for (i = 0; i < chords.length; i++) {
       var ch = chords[i];
@@ -191,6 +228,7 @@ DC.engine = (function () {
     var notes = o.lead
       ? L.notes(chords, o, { chordBeats: beats, slots: slots, lengthBeats: lengthBeats })
       : RN.notes(voicings, { chordBeats: beats, velocity: o.velocity, humanize: o.humanize, seed: o.seed, slots: slots });
+    notes = transposeMidiNotes(notes, o.octave);
     var display = [];
     for (i = 0; i < chords.length; i++) {
       var ch = chords[i];
@@ -226,6 +264,7 @@ DC.engine = (function () {
   return {
     VERSION: VERSION, DURATIONS: DURATIONS, DEFAULTS: DEFAULTS, SEED_MAX: SEED_MAX, KINDS: KINDS,
     normalize: normalize, notesFromTab: notesFromTab, tabFromNotes: tabFromNotes, notesLabel: notesLabel,
+    octaveFromTab: octaveFromTab, tabFromOctave: tabFromOctave, transposeMidiNotes: transposeMidiNotes, clampMidi: clampMidi,
     clipName: clipName, newSeed: newSeed, build: build, evolveBuild: evolveBuild,
     PLAYMODES: PLAYMODES, EVOLVE_LABELS: EVOLVE_LABELS, evolveEvery: evolveEvery,
     sourceFromMidi: sourceFromMidi, analyzeSource: analyzeSource, sourceDisplay: sourceDisplay,

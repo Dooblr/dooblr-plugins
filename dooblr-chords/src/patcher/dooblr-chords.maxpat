@@ -44,8 +44,8 @@
     "boxanimatetime": 200,
     "enablehscroll": 1,
     "enablevscroll": 1,
-    "devicewidth": 400,
-    "description": "Chord progression generator with CLIP and LIVE modes, a Spice/Length main view, and a harmony bus for dooblr-chord-receiver.",
+    "devicewidth": 620,
+    "description": "Chord progression generator with CLIP and LIVE modes, an Octave switch, Spice/Length knobs, and a harmony bus for dooblr-chord-receiver.",
     "digest": "",
     "tags": "",
     "style": "",
@@ -79,14 +79,14 @@
           "patching_rect": [
             0,
             0,
-            400,
+            620,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
             0,
             0,
-            400,
+            620,
             169
           ]
         }
@@ -118,14 +118,14 @@
           "patching_rect": [
             0,
             0,
-            112,
+            152,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
             0,
             0,
-            112,
+            152,
             169
           ]
         }
@@ -155,17 +155,17 @@
           ],
           "id": "obj-3",
           "patching_rect": [
+            0,
             4,
-            6,
             3,
-            28
+            24
           ],
           "presentation": 1,
           "presentation_rect": [
+            0,
             4,
-            6,
             3,
-            28
+            24
           ]
         }
       },
@@ -187,16 +187,16 @@
           "background": 0,
           "id": "obj-4",
           "patching_rect": [
-            8,
-            4,
-            100,
+            160,
+            3,
+            110,
             14
           ],
           "presentation": 1,
           "presentation_rect": [
-            8,
-            4,
-            100,
+            160,
+            3,
+            110,
             14
           ]
         }
@@ -206,7 +206,7 @@
           "maxclass": "comment",
           "numinlets": 1,
           "numoutlets": 0,
-          "text": "v0.8.1",
+          "text": "v0.9.0",
           "fontname": "Arial",
           "fontsize": 9,
           "textcolor": [
@@ -219,16 +219,16 @@
           "background": 0,
           "id": "obj-5",
           "patching_rect": [
-            8,
-            18,
-            50,
+            272,
+            4,
+            44,
             12
           ],
           "presentation": 1,
           "presentation_rect": [
-            8,
-            18,
-            50,
+            272,
+            4,
+            44,
             12
           ]
         }
@@ -248,7 +248,7 @@
           "text": "Generate",
           "texton": "Generate",
           "fontname": "Arial Bold",
-          "fontsize": 10,
+          "fontsize": 12,
           "activebgcolor": [
             0.373,
             0.702,
@@ -323,7 +323,7 @@
             }
           },
           "annotation_name": "Generate",
-          "annotation": "Generate makes a new progression with a new seed and writes it as a clip in the next empty slot on this track.",
+          "annotation": "Generate makes a new progression with a new seed and writes it as a clip in the next empty slot on this track. In LIVE mode it starts the new progression on the next bar and does not write a clip.",
           "id": "obj-6",
           "patching_rect": [
             8,
@@ -334,9 +334,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            52,
-            100,
-            20
+            70,
+            140,
+            28
           ]
         }
       },
@@ -355,7 +355,7 @@
           "text": "Reroll",
           "texton": "Reroll",
           "fontname": "Arial Bold",
-          "fontsize": 11,
+          "fontsize": 10,
           "activebgcolor": [
             0.145,
             0.161,
@@ -441,9 +441,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            114,
-            100,
-            16
+            148,
+            68,
+            18
           ]
         }
       },
@@ -472,14 +472,14 @@
           ],
           "id": "obj-12",
           "patching_rect": [
-            112,
+            152,
             0,
             1,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
-            112,
+            152,
             0,
             1,
             169
@@ -511,7 +511,7 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            116,
+            320,
             4,
             28,
             12
@@ -613,10 +613,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            116,
-            16,
-            44,
-            20
+            348,
+            2,
+            48,
+            22
           ]
         }
       },
@@ -709,10 +709,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            162,
-            16,
+            398,
+            2,
             100,
-            20
+            22
           ]
         }
       },
@@ -723,7 +723,7 @@
           "numoutlets": 0,
           "text": "LENGTH",
           "fontname": "Arial Bold",
-          "fontsize": 9,
+          "fontsize": 10,
           "textcolor": [
             0.541,
             0.569,
@@ -741,9 +741,9 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            252,
-            36,
-            140,
+            382,
+            26,
+            230,
             12
           ],
           "varname": "length_label"
@@ -761,7 +761,7 @@
           ],
           "parameter_enable": 1,
           "fontname": "Arial",
-          "fontsize": 11,
+          "fontsize": 12,
           "activebgcolor": [
             0.145,
             0.161,
@@ -824,10 +824,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            252,
-            48,
-            140,
-            80
+            382,
+            38,
+            230,
+            94
           ],
           "dialcolor": [
             0.173,
@@ -885,10 +885,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            116,
-            128,
-            276,
-            37
+            160,
+            134,
+            452,
+            31
           ],
           "varname": "blocks"
         }
@@ -1259,9 +1259,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            94,
-            100,
-            18
+            124,
+            140,
+            22
           ]
         }
       },
@@ -1308,10 +1308,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            268,
-            16,
-            124,
-            20
+            504,
+            2,
+            108,
+            22
           ],
           "varname": "srcbadge"
         }
@@ -1393,7 +1393,7 @@
             1
           ],
           "annotation_name": "Advanced",
-          "annotation": "Opens the Advanced panel: Bars per Chord, voicing, velocity, humanize, seed and Write.",
+          "annotation": "Opens the Advanced window: Color, Chromatic, Notes, Bars per Chord, voicing, velocity, humanize, seed, Evolve, Bus Channel, Source and Write.",
           "id": "obj-80",
           "patching_rect": [
             8,
@@ -1403,9 +1403,9 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            8,
-            132,
-            100,
+            80,
+            148,
+            68,
             18
           ]
         }
@@ -1425,7 +1425,7 @@
           "num_lines_patching": 1,
           "num_lines_presentation": 1,
           "fontname": "Arial Bold",
-          "fontsize": 11,
+          "fontsize": 12,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1498,9 +1498,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            32,
-            100,
-            18
+            4,
+            140,
+            24
           ],
           "saved_attribute_attributes": {
             "valueof": {
@@ -1554,7 +1554,7 @@
           "text": "TO CLIP",
           "texton": "TO CLIP",
           "fontname": "Arial Bold",
-          "fontsize": 10,
+          "fontsize": 11,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1640,9 +1640,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            74,
             100,
-            18
+            140,
+            22
           ]
         }
       },
@@ -1785,7 +1785,7 @@
             1
           ],
           "fontname": "Arial",
-          "fontsize": 11,
+          "fontsize": 12,
           "saved_attribute_attributes": {
             "valueof": {
               "parameter_longname": "Spice",
@@ -1802,7 +1802,7 @@
             }
           },
           "annotation_name": "Spice",
-          "annotation": "Spice is a macro for how adventurous the progression is: it sets Color and Chromatic together. The individual Color and Chromatic knobs stay in the Advanced window.",
+          "annotation": "Spice is a macro for how adventurous the progression is: it sets Color and Chromatic together along a fixed curve. The individual Color and Chromatic knobs stay in the Advanced window.",
           "id": "obj-110",
           "patching_rect": [
             300,
@@ -1812,10 +1812,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            116,
-            48,
-            124,
-            80
+            160,
+            38,
+            214,
+            94
           ]
         }
       },
@@ -1827,7 +1827,7 @@
           "numoutlets": 0,
           "text": "SPICE",
           "fontname": "Arial Bold",
-          "fontsize": 9,
+          "fontsize": 10,
           "textcolor": [
             0.541,
             0.569,
@@ -1838,9 +1838,9 @@
           "background": 0,
           "presentation": 1,
           "presentation_rect": [
-            116,
-            36,
-            124,
+            160,
+            26,
+            214,
             12
           ],
           "patching_rect": [
@@ -6718,6 +6718,172 @@
             22
           ]
         }
+      },
+      {
+        "box": {
+          "maxclass": "live.tab",
+          "varname": "octave",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "num_lines_patching": 1,
+          "num_lines_presentation": 1,
+          "fontname": "Arial Bold",
+          "fontsize": 9,
+          "activebgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            1
+          ],
+          "activebgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "activetextcolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "activetextoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            1
+          ],
+          "bgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            0.38
+          ],
+          "bgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            0.38
+          ],
+          "textcolor": [
+            0.902,
+            0.91,
+            0.922,
+            0.38
+          ],
+          "textoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            0.38
+          ],
+          "bordercolor": [
+            0.173,
+            0.188,
+            0.22,
+            1
+          ],
+          "focusbordercolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "annotation_name": "Octave",
+          "annotation": "Octave transposes the generated progression by whole octaves (-2 to +2) in CLIP (written clips) and LIVE (realtime) modes. In LIVE the change applies at the next chord, so every note-on still gets exactly one matching note-off. Receivers keep snapping correctly because pitch classes do not change.",
+          "id": "obj-240",
+          "patching_rect": [
+            8,
+            400,
+            140,
+            24
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            8,
+            42,
+            140,
+            24
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Octave",
+              "parameter_shortname": "Octave",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "-2",
+                "-1",
+                "0",
+                "+1",
+                "+2"
+              ],
+              "parameter_mmin": 0,
+              "parameter_mmax": 4,
+              "parameter_initial": [
+                2
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          }
+        }
+      },
+      {
+        "box": {
+          "maxclass": "comment",
+          "varname": "octave_label",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "text": "OCTAVE",
+          "fontname": "Arial Bold",
+          "fontsize": 9,
+          "textcolor": [
+            0.541,
+            0.569,
+            0.612,
+            1
+          ],
+          "ignoreclick": 1,
+          "background": 0,
+          "presentation": 1,
+          "presentation_rect": [
+            8,
+            30,
+            140,
+            11
+          ],
+          "patching_rect": [
+            8,
+            380,
+            140,
+            11
+          ],
+          "id": "obj-241"
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param octave",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-242",
+          "patching_rect": [
+            10,
+            250,
+            150,
+            22
+          ]
+        }
       }
     ],
     "lines": [
@@ -7677,6 +7843,30 @@
           ],
           "destination": [
             "obj-208",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-240",
+            0
+          ],
+          "destination": [
+            "obj-242",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-242",
+            0
+          ],
+          "destination": [
+            "obj-41",
             0
           ]
         }
