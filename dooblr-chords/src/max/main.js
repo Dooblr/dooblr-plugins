@@ -29,7 +29,7 @@
 autowatch = 0;
 inlets = 1;
 outlets = 4;
-setinletassist(0, 'init, param <name> <value>, generate, reroll, write, commit, lock <index>, dropfile <path>, useclip, clearsource, openadvanced, bus');
+setinletassist(0, 'init, param <name> <value>, generate, reroll, write, commit, lock <index>, dropfile <path>, useclip, clearsource, openadvanced, bus, midinote, midiin');
 setoutletassist(0, 'setstate <json> to the chord display');
 setoutletassist(1, 'set <seed> to the Seed number box');
 setoutletassist(2, 'raw MIDI bytes to midiout');
@@ -124,6 +124,9 @@ var changeLog = [];
 var openTrigBeats = {};
 var changesArmed = false;
 var lastSoundIndex = -1;
+var lastTransportPlaying = false;
+var midiRaw = { status: 0, need: 0, data: [] };
+var VOICE_FLUSH = { octave: 1, lead: 1, register: 1, spread: 1, bass: 1, notes: 1 };
 var BOUNDARY_PARAMS = {
   root: 1, mode: 1, length: 1, duration: 1, color: 1, chromatic: 1, spice: 1, notes: 1,
   register: 1, spread: 1, bass: 1, velocity: 1, humanize: 1, density: 1, lead: 1,
@@ -333,6 +336,9 @@ function param(name, value) {
   }
   if (name === 'rlock') {
     learnBuf.locked = !!settings.rlock;
+  }
+  if (VOICE_FLUSH[name] && settings.rhythm && settings[name] !== before) {
+    flushRhythm();
   }
   if (name === 'rhythm' || name === 'rmode') {
     flushRhythm();
@@ -961,7 +967,7 @@ function applyPlayMode(previous) {
   if (live) {
     startClock();
     if (previous === 0 || previous === -1) {
-      setStatus('info', 'LIVE: plays on the next bar when the transport is running. Incoming MIDI still passes through. TO CLIP writes the sounding progression to a Session slot.');
+      setStatus('info', 'LIVE: plays on the next bar when the transport is running. With RHYTHM B TRIGGER, incoming notes trigger the current chord and are consumed. TO CLIP writes the sounding progression to a Session slot.');
     }
   } else {
     silenceLive();
@@ -1074,6 +1080,9 @@ function evolveHook(prev, cycle) {
 }
 
 function processLiveClock(clockSnap, forceState) {
+  var playing = !!(clockSnap && clockSnap.playing);
+  if (lastTransportPlaying && !playing) { flushRhythm(); }
+  lastTransportPlaying = playing;
   if (current && (!sched.build || (settings.rhythm && sched.build.notes && sched.build.notes.length))) {
     setSchedBuild(current);
   }
@@ -1128,6 +1137,9 @@ function tick() {
     if (!clockSnap) { broadcastHarmony(null, false); return; }
     processLiveClock(clockSnap, false);
   } else {
+    var playing = !!(clockSnap && clockSnap.playing);
+    if (lastTransportPlaying && !playing) { flushRhythm(); }
+    lastTransportPlaying = playing;
     if (isTriggerMode()) { maybeEndTriggerOnChange(); }
     if (liveReady && settings.rhythm && !inNotification) { maybePollClip(clockSnap); }
   }
@@ -1196,7 +1208,7 @@ function listFromArgs(args) {
 
 function passMidi(a) {
   var args = [MIDI_OUT], i;
-  if (typeof outlet === 'undefined') { return; }
+  if (typeof outlet === 'undefined' || !a || !a.length) { return; }
   for (i = 0; i < a.length; i++) { args.push(a[i]); }
   outlet.apply(null, args);
 }
@@ -1206,22 +1218,82 @@ function isNoteStatus(st) {
   return st === 0x90 || st === 0x80;
 }
 
+function midiDataBytes(st) {
+  var hi = st & 0xF0;
+  if (hi === 0xC0 || hi === 0xD0) { return 1; }
+  if (st >= 0xF0) {
+    if (st === 0xF1 || st === 0xF3) { return 1; }
+    if (st === 0xF2) { return 2; }
+    return 0;
+  }
+  return 2;
+}
+
+// Max midiin emits raw MIDI one byte at a time, with running status.
+// Never pass a lone data byte to midiout: after a note-on list that
+// leaves running status, a stray velocity (often 80-127) would start
+// a hanging high note.
+function feedMidiByte(b) {
+  b = Math.round(+b) & 0xFF;
+  if (b >= 0xF8) { return; }
+  if (b >= 0x80) {
+    midiRaw.status = b;
+    midiRaw.data = [];
+    midiRaw.need = midiDataBytes(b);
+    if (midiRaw.need === 0 && b !== 0xF0 && b !== 0xF7) { passMidi([b]); }
+    return;
+  }
+  if (!(midiRaw.status >= 0x80) || midiRaw.need <= 0) { return; }
+  midiRaw.data.push(b);
+  if (midiRaw.data.length >= midiRaw.need) {
+    var msg = [midiRaw.status], i;
+    for (i = 0; i < midiRaw.data.length; i++) { msg.push(midiRaw.data[i]); }
+    midiRaw.data = [];
+    handleMidiIn(msg);
+  }
+}
+
 function midiin() {
-  var a = listFromArgs(arguments);
-  handleMidiIn(a);
+  var a = listFromArgs(arguments), i;
+  if (a.length >= 2 && isNoteStatus(Number(a[0]))) {
+    handleMidiIn(a);
+    return;
+  }
+  if (a.length >= 2 && Number(a[0]) >= 0x80 && Number(a[0]) < 0xF8) {
+    handleMidiIn(a);
+    return;
+  }
+  for (i = 0; i < a.length; i++) { feedMidiByte(a[i]); }
+}
+
+// midiparse outlet 0: pitch, velocity (velocity 0 is a note-off).
+function midinote(pitch, vel) {
+  if (pitch instanceof Array) { vel = pitch[1]; pitch = pitch[0]; }
+  handleNoteEvent(Math.round(+pitch), Math.round(+vel || 0));
+}
+
+function handleNoteEvent(pitch, vel) {
+  if (isNaN(pitch) || pitch < 0 || pitch > 127) { return; }
+  if (!isTriggerMode()) {
+    passMidi((vel > 0) ? [144, pitch, vel] : [128, pitch, 0]);
+  }
+  if (!settings.rhythm) { return; }
+  if (vel > 0) { onRhythmNoteOn(pitch, vel); }
+  else { onRhythmNoteOff(pitch); }
 }
 
 function handleMidiIn(a) {
-  var st, pitch, vel, consume;
+  var st, pitch, vel;
   if (!a || !a.length) { return; }
   st = Number(a[0]);
+  if (!isNoteStatus(st) || a.length < 2) {
+    if (!isNoteStatus(st) && st >= 0x80) { passMidi(a); }
+    return;
+  }
   pitch = Number(a[1]);
   vel = (a.length > 2) ? Number(a[2]) : 0;
-  consume = isTriggerMode() && isNoteStatus(st);
-  if (!consume) { passMidi(a); }
-  if (!isNoteStatus(st) || !settings.rhythm) { return; }
-  if ((st & 0xF0) === 0x90 && vel > 0) { onRhythmNoteOn(pitch, vel); }
-  else { onRhythmNoteOff(pitch); }
+  if ((st & 0xF0) === 0x80) { vel = 0; }
+  handleNoteEvent(pitch, vel);
 }
 
 function onRhythmNoteOn(pitch, vel) {

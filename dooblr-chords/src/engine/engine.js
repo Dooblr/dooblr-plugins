@@ -5,7 +5,7 @@ DC.engine = (function () {
   var T = DC.theory, C = DC.chords, G = DC.generator, V = DC.voicing, RN = DC.render;
   var A = DC.analysis, DV = DC.derive, MF = DC.midifile, L = DC.lead;
 
-  var VERSION = '0.11.0';
+  var VERSION = '0.11.1';
   var KINDS = [{ id: 'var', label: 'VAR', long: 'Variation' }, { id: 'b', label: 'B', long: 'B section' }];
   var DURATIONS = [
     { label: '1/2', beats: 2 },
@@ -112,10 +112,14 @@ DC.engine = (function () {
     var i = Math.round(+index || 0) % n;
     if (i < 0) { i += n; }
     var list = build.voicings[i].notes || [];
-    var seen = {}, out = [], j, p, oct = (build.settings && build.settings.octave) ? build.settings.octave : 0;
+    var seen = {}, out = [], j, p, raw, oct = (build.settings && build.settings.octave) ? build.settings.octave : 0;
     var lead = (opts.lead !== undefined) ? opts.lead : (build.settings && build.settings.lead);
     for (j = 0; j < list.length; j++) {
-      p = clampMidi(list[j].pitch + oct * 12);
+      raw = list[j];
+      if (raw != null && typeof raw === 'object' && raw.pitch != null) { raw = raw.pitch; }
+      raw = +raw;
+      if (isNaN(raw)) { continue; }
+      p = clampMidi(raw + oct * 12);
       if (!seen[p]) { seen[p] = 1; out.push(p); }
     }
     out.sort(function (a, b) { return a - b; });

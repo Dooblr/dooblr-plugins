@@ -5,7 +5,7 @@ functional chord progressions and writes each one as a new MIDI clip into the
 next empty Session View clip slot on its own track, so variations pile up
 down the track.
 
-Version 0.11.0. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
+Version 0.11.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
 (Apple Silicon). The device uses only the classic `js`/`jsui` objects (ES5) and
 `live.*` controls.
 
@@ -405,6 +405,7 @@ the files in `device/`, because they are generated.
 * `set` on the `srcinfo` comment and on the Root, Mode and Length controls
   (changes them without output; the js updates its own settings), and
   `active 0` dimming the `live.tab` VAR/B.
+* The 0.11.1 LIVE reliability fix: Max `midiin` emits raw MIDI one byte at a time, so 0.11.0's js `midiin` path never saw complete notes and could pass stray data bytes (a hanging high note). Notes now come from `midiparse` as `midinote pitch vel`. Non-note MIDI passes through `midiformat`. Trigger flush always releases the exact sounding pitches, including on transport stop, RHYTHM/mode toggles, voicing/octave changes, bypass and delete. Raw `midiin` bytes, if they arrive, are assembled and never passed through as incomplete messages.
 * The 0.11.0 rhythm modes replace the 0.10.0 Comp model (which imposed a
   rhythm onto sustained chord attacks). The saved `rhythm` parameter is
   unchanged (0 = OFF, 1 = on; the visible label is now ON instead of COMP).

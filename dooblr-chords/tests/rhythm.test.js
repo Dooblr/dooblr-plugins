@@ -321,5 +321,37 @@ test('engine defaults add rhythm OFF, rmode TRIGGER, and follow 100 without rena
   assert.equal(o.octave, 0);
   assert.equal(o.spice, 35);
   assert.equal(E.DEFAULTS.rmode, 1);
-  assert.equal(E.VERSION, '0.11.0');
+  assert.equal(E.VERSION, '0.11.1');
+});
+
+
+test('triggerFlush releases the exact sounding pitches even if group bookkeeping is cleared', () => {
+  const p = R.createTriggerPlayer({ windowMs: 10 });
+  const bag = [];
+  collected(p, R.triggerOn(p, 0, 60, 100, [60, 64, 79]), bag);
+  assert.deepEqual(DC.plain(R.triggerHeld(p)), [60, 64, 79]);
+  p.groups = {};
+  p.open = {};
+  collected(p, R.triggerFlush(p), bag);
+  const offs = bag.filter((e) => e.type === 'off').map((e) => e.pitch).sort((a, b) => a - b);
+  assert.deepEqual(DC.plain(offs), [60, 64, 79]);
+  assert.deepEqual(DC.plain(R.triggerHeld(p)), []);
+  const nOn = bag.filter((e) => e.type === 'on').length;
+  const nOff = bag.filter((e) => e.type === 'off').length;
+  assert.equal(nOn, nOff);
+});
+
+test('voicingPitches reads numeric voicing notes and objects, with octave and Lead', () => {
+  const build = E.build({ root: 0, mode: 1, length: 2, duration: 1, seed: 1, octave: 0 });
+  assert.equal(typeof build.voicings[0].notes[0], 'number');
+  const ps = E.voicingPitches(build, 0);
+  assert.ok(ps.length >= 2);
+  ps.forEach((p) => { assert.ok(Number.isInteger(p) && p >= 0 && p <= 127); });
+  const up = E.voicingPitches(E.build({ root: 0, mode: 1, length: 2, duration: 1, seed: 1, octave: 1 }), 0);
+  assert.deepEqual(DC.plain(up), DC.plain(ps.map((p) => p + 12)));
+  const lead = E.voicingPitches(build, 0, { lead: 1 });
+  assert.equal(lead.length, 1);
+  assert.equal(lead[0], ps[ps.length - 1]);
+  const boxed = { settings: { octave: 0, lead: 0 }, voicings: [{ notes: [{ pitch: 60 }, { pitch: 64 }, { pitch: 67 }] }] };
+  assert.deepEqual(DC.plain(E.voicingPitches(boxed, 0)), [60, 64, 67]);
 });

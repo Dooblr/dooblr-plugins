@@ -477,6 +477,19 @@ DC.rhythm = (function () {
     });
   }
 
+  function clampedPitches(list) {
+    var out = [], seen = {}, i, p;
+    for (i = 0; i < (list || []).length; i++) {
+      p = Math.round(+list[i]);
+      if (p < 0) { p = 0; }
+      if (p > 127) { p = 127; }
+      if (isNaN(p) || seen[p]) { continue; }
+      seen[p] = 1;
+      out.push(p);
+    }
+    return out;
+  }
+
   // ---- realtime TRIGGER player (ref-counted output pitches) -----------------
 
   function createTriggerPlayer(opts) {
@@ -525,7 +538,7 @@ DC.rhythm = (function () {
       player.open[String(midiPitch)] = g.id;
       return player.events;
     }
-    g = { id: player.nextId++, held: {}, pitches: (outPitches || []).slice(), velocity: vel, count: 1 };
+    g = { id: player.nextId++, held: {}, pitches: clampedPitches(outPitches), velocity: vel, count: 1 };
     g.held[String(midiPitch)] = 1;
     player.groups[g.id] = g;
     player.open[String(midiPitch)] = g.id;
@@ -552,14 +565,24 @@ DC.rhythm = (function () {
     return player.events;
   }
 
-  function triggerChordChange(player) {
-    var id, g, i, k;
-    player.events = [];
-    for (id in player.groups) {
-      if (!player.groups.hasOwnProperty(id)) { continue; }
-      g = player.groups[id];
-      for (i = 0; i < g.pitches.length; i++) { refOff(player, g.pitches[i]); }
+  function triggerHeld(player) {
+    var out = [], k;
+    for (k in player.refs) {
+      if (player.refs.hasOwnProperty(k) && player.refs[k] > 0) { out.push(+k); }
     }
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
+  // Always release the exact pitches that are currently sounding, then
+  // clear bookkeeping. Used for chord changes, transport stop, and mode
+  // switches so a voicing or octave change cannot leave an orphaned on.
+  function triggerFlush(player) {
+    var pitches, i;
+    player.events = [];
+    pitches = triggerHeld(player);
+    for (i = 0; i < pitches.length; i++) { emitEv(player, 'off', pitches[i], 0); }
+    player.refs = {};
     player.groups = {};
     player.open = {};
     player.lastGroup = null;
@@ -567,16 +590,8 @@ DC.rhythm = (function () {
     return player.events;
   }
 
-  function triggerFlush(player) {
-    return triggerChordChange(player);
-  }
-
-  function triggerHeld(player) {
-    var out = [], k;
-    for (k in player.refs) {
-      if (player.refs.hasOwnProperty(k) && player.refs[k] > 0) { out.push(+k); }
-    }
-    return out;
+  function triggerChordChange(player) {
+    return triggerFlush(player);
   }
 
   // ---- realtime CHANGES player (sustained chords, advance on hits) ----------
