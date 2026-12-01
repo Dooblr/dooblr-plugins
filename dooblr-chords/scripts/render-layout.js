@@ -49,6 +49,37 @@ function paintBlocks(rect, state) {
   return ops;
 }
 
+function paintKnob(rect, args, value) {
+  const ops = [];
+  let pt = 10;
+  const ctx = {};
+  vm.createContext(ctx);
+  const mg = new Proxy({}, {
+    get: (o, k) => {
+      if (k === 'text_measure') { return (s) => [measure(String(s), pt), pt]; }
+      if (k in o) { return o[k]; }
+      return function () {
+        const args2 = Array.prototype.slice.call(arguments);
+        if (k === 'set_font_size') { pt = args2[0]; }
+        ops.push([k].concat(args2));
+      };
+    },
+    set: (o, k, v) => { o[k] = v; return true; }
+  });
+  ctx.mgraphics = mg;
+  ctx.box = { rect: [rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]], message: () => {} };
+  ctx.post = () => {};
+  ctx.outlet = () => {};
+  ctx.setinletassist = ctx.setoutletassist = () => {};
+  ctx.jsarguments = ['dooblr_knob.js'].concat(args);
+  const src = fs.readFileSync(path.join(ROOT, 'device/dooblr-chords/dooblr_knob.js'), 'utf8');
+  vm.runInContext(src, ctx, { filename: 'dooblr_knob.js' });
+  if (typeof ctx.set === 'function') { ctx.set(value); }
+  ops.length = 0;
+  ctx.paint();
+  return ops;
+}
+
 function boxesOf(p) {
   return p.boxes.map((w) => {
     const b = w.box;
@@ -65,7 +96,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: CLIP, two hero knobs, one chord locked',
     inactive: ['density', 'commit'],
-    values: { lead: 0, notes: 0, playmode: 0, spice: 35, length: 4, root: 9, mode: 1 },
+    values: { lead: 0, notes: 0, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2 },
     badge: '',
     blocks: { heading: 'PROGRESSION', status: 'Wrote A min \u00B7 TRI \u00B7 Col35 Chr10 to slot 2.', level: 'ok', locked: 1,
       chords: [chord('Am', 'i'), chord('F', 'VI', { locked: true }), chord('C', 'III'), chord('G', 'VII')] }
@@ -73,7 +104,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: LIVE mode, playhead on the second chord, TO CLIP available',
     inactive: ['write', 'density'],
-    values: { lead: 0, notes: 0, playmode: 1, spice: 35, length: 4, root: 9, mode: 1 },
+    values: { lead: 0, notes: 0, playmode: 1, spice: 35, length: 4, root: 9, mode: 1, octave: 2 },
     badge: '',
     blocks: { heading: 'PROGRESSION', status: 'LIVE: playing.', level: 'ok', locked: 0,
       playIndex: 1, playmode: 1, lead: 0,
@@ -82,7 +113,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: Lead on, source badge visible',
     inactive: ['notes', 'commit'],
-    values: { lead: 1, notes: 2, playmode: 0, spice: 35, length: 4, root: 9, mode: 1 },
+    values: { lead: 1, notes: 2, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2 },
     badge: 'VAR \u00B7 my riff',
     blocks: { heading: 'LEAD', status: 'Wrote Lead \u00B7 A min \u00B7 9th \u00B7 Col35 Chr10 to slot 2.', level: 'ok', locked: 1,
       chords: [chord('Am9', 'i9'), chord('Fmaj9', 'VImaj9', { locked: true }), chord('Cmaj9', 'IIImaj9'), chord('G9', 'VII9')] }
@@ -119,13 +150,22 @@ if (ADVANCED) {
   process.stdout.write(JSON.stringify(out));
 } else {
   const boxes = boxesOf(root);
-  const jsui = boxes.find((b) => b.maxclass === 'jsui');
+  const blocksUi = boxes.find((b) => b.varname === 'blocks' || (b.filename && /blocks/.test(b.filename)));
+  const knobOf = (vn, args, key) => (s) => {
+    const b = boxes.find((x) => x.varname === vn);
+    const val = s.values[key];
+    return { rect: b.presentation_rect, ops: paintKnob(b.presentation_rect, args, val) };
+  };
   const out = {
     width: root.devicewidth,
     height: 169,
     boxes,
     states: MAIN_STATES.map((s) => Object.assign({}, s, {
-      jsui: { rect: jsui.presentation_rect, ops: paintBlocks(jsui.presentation_rect, s.blocks) }
+      jsui: { rect: blocksUi.presentation_rect, ops: paintBlocks(blocksUi.presentation_rect, s.blocks) },
+      knobs: {
+        spice_knob: knobOf('spice_knob', ['spice', 0, 100, 35, 'pct'], 'spice')(s),
+        length_knob: knobOf('length_knob', ['length', 2, 16, 4, 'int'], 'length')(s)
+      }
     }))
   };
   process.stdout.write(JSON.stringify(out));

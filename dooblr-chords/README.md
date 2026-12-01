@@ -5,7 +5,7 @@ functional chord progressions and writes each one as a new MIDI clip into the
 next empty Session View clip slot on its own track, so variations pile up
 down the track.
 
-Version 0.9.0. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
+Version 0.9.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
 (Apple Silicon). The device uses only the classic `js`/`jsui` objects (ES5) and
 `live.*` controls.
 
@@ -136,12 +136,15 @@ inside the device (not separate Max windows).
 
 ## Controls
 
-The device is 400 × 169 px. The left rail holds the CLIP / LIVE tab,
-Generate (or New Progression), TO CLIP, LEAD, Reroll and ADVANCED. The main
-pane is built around two large knobs — **SPICE** (how adventurous) and
-**LENGTH** (how many chords) — plus a compact Key / Mode selector (kept on
-the main view because changing key is a primary musical choice) and the
-chord blocks with the playhead. **ADVANCED** opens a real floating Max
+The device is 700 × 169 px. The left rail holds the CLIP / LIVE tab,
+Generate, TO CLIP, LEAD, Reroll and ADVANCED, with an **Octave** tab
+(-2…+2) on one row next to CLIP / LIVE. The main pane is built around two
+large knobs — **SPICE** (how adventurous) and **LENGTH** (how many chords) —
+plus a compact Key / Mode selector (kept on the main view because changing
+key is a primary musical choice) and the chord blocks with the playhead.
+The knobs are custom `jsui` drawings about 90 px across; the saved,
+automatable Spice and Length parameters remain the original `live.dial`
+objects, hidden in presentation. **ADVANCED** opens a real floating Max
 window (`p advanced`) for everything else, including Source. live.*
 parameters in that window remain device parameters: they are saved with the
 Set and can be automated.
@@ -188,11 +191,12 @@ Copy the whole `device/dooblr-chords/` folder to:
 ~/Music/Ableton/User Library/Presets/MIDI Effects/Max MIDI Effect/dooblr-chords/
 ```
 
-The folder holds three files that must stay together:
+The folder holds four files that must stay together:
 
 * `dooblr-chords.amxd`
 * `dooblr_chords.js`
 * `dooblr_blocks.js`
+* `dooblr_knob.js`
 
 In Live, open Browser → User Library → Presets → MIDI Effects → Max MIDI
 Effect → dooblr-chords. Drag `dooblr-chords.amxd` onto a MIDI track that has
@@ -231,7 +235,7 @@ src/engine/      pure ES5 music engine (no Max APIs); manifest.json sets the loa
   lead.js        monophonic melody over a progression
   engine.js      the facade used by Max and the tests
 src/max/main.js  Max glue: parameters, buttons, locks, source loading, Live API clip reading/writing
-src/max/blocks.js  jsui chord display
+src/max/blocks.js, src/max/knob.js (jsui knobs)  jsui chord display
 src/patcher/dooblr-chords.maxpat  the device patcher (source of truth)
 scripts/         build, amxd reader/writer, patcher validator, ES5 check, layout mockup
 tests/           node:test suites (the engine and the built Max files in a mocked runtime)
@@ -384,10 +388,23 @@ the files in `device/`, because they are generated.
 * `set` on the `srcinfo` comment and on the Root, Mode and Length controls
   (changes them without output; the js updates its own settings), and
   `active 0` dimming the `live.tab` VAR/B.
-* The 0.9.0 Octave switch and larger main view (device width 620): the
-  saved `octave` parameter lives in the parent patcher; CLIP and LIVE
+* The 0.9.1 main view (device width 700, height 169): Spice and Length are
+  drawn by `dooblr_knob.js` (`jsui`) at ~90 px diameter, because a
+  `live.dial` in Live 11.3.43 / Max 8.5.8 does not scale its graphic with
+  `presentation_rect` (the default Vertical appearance stays ~20 px; the
+  Max 8 reference lists appearances 0–3 only, with no Free/scalable mode).
+  The original `spice` and `length` `live.dial` parameters stay in the
+  parent patcher, hidden from presentation, and still carry automation and
+  recall. The jsui outlets into `prepend param …` and the hidden dial
+  output is reflected back with `set` (no output). The Octave `live.tab`
+  is one 270×30 row (54 px per segment) so the five values sit on a
+  single line. Generate / TO CLIP / LEAD / CLIP|LIVE use 13–14 pt type
+  and taller hit targets.
+* The 0.9.0 Octave switch and a first wider main view (device width 620):
+  the saved `octave` parameter lives in the parent patcher; CLIP and LIVE
   output are shifted by 12×octave and clamped 0–127; LIVE applies the
-  change at the next chord.
+  change at the next chord. 0.9.0 still used `live.dial` for Spice/Length,
+  which rendered small in Live; 0.9.1 replaces only the drawing.
 * The 0.8.1 restore/LiveAPI hardening: saved live.* parameters stay in the
   parent patcher (the Advanced window uses `parameter_enable 0` UI clones),
   `live.thisdevice` defers observer bind, clock start and any `set` on

@@ -3,8 +3,11 @@
 
     node scripts/render-layout.js | python3 scripts/render-layout.py out.png
 
-Live's own widgets are approximated (live.dial, live.menu, live.tab, ...);
-the chord display is replayed from the real jsui paint calls. It is a
+Live's own widgets are approximated (live.menu, live.tab, live.text, ...).
+Default live.dial in Live 11 / Max 8.5.8 does NOT scale with presentation_rect
+(it stays a ~20 px widget), so the main Spice/Length controls are jsui knobs
+replayed from dooblr_knob.js. The chord display is replayed from dooblr_blocks.js.
+This is a
 mockup for reviewing the layout, not a screenshot of Live.
 """
 import json, math, sys
@@ -205,7 +208,14 @@ def draw_box(c, b, state):
         text = state.get('dropped') or b.get('legend', '')
         c.text(text, x + w / 2, y + h / 2, pt, rgba(b['textcolor'] if not state.get('dropped') else [0.902, 0.91, 0.922, 1]), False, 'mm')
     elif cls == 'jsui':
-        replay(c, state['jsui'])
+        fn = b.get('filename') or ''
+        vn = b.get('varname') or ''
+        if vn == 'blocks' or 'blocks' in fn:
+            replay(c, state['jsui'])
+        else:
+            knob = (state.get('knobs') or {}).get(vn)
+            if knob:
+                replay(c, knob)
 
 def replay(c, js):
     x0, y0 = js['rect'][0], js['rect'][1]
@@ -241,6 +251,11 @@ def replay(c, js):
                     ax, ay, ar, a1, a2 = p[1]
                     bb = [c.xy(x0 + ax - ar, y0 + ay - ar), c.xy(x0 + ax + ar, y0 + ay + ar)]
                     c.d.arc(bb, math.degrees(a1), math.degrees(a2), fill=color, width=max(1, int(lw * S)))
+                elif p[0] == 'poly' and len(p[1]) >= 2:
+                    pts = [c.xy(x0 + pt_[0], y0 + pt_[1]) for pt_ in p[1]]
+                    c.d.line(pts, fill=color, width=max(1, int(lw * S)))
+            path = []
+        elif k == 'new_path':
             path = []
         elif k == 'set_line_width':
             lw = a[0]
@@ -250,6 +265,12 @@ def replay(c, js):
             pt = a[0]
         elif k == 'move_to':
             pos = (a[0], a[1])
+            path.append(('poly', [tuple(a)]))
+        elif k == 'line_to':
+            if path and path[-1][0] == 'poly':
+                path[-1][1].append(tuple(a))
+            else:
+                path.append(('poly', [pos, tuple(a)]))
         elif k == 'show_text':
             c.text(a[0], x0 + pos[0], y0 + pos[1], pt, color, 'Bold' in face, 'ls')
 

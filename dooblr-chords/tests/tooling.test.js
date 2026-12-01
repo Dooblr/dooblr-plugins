@@ -54,13 +54,13 @@ test('validator: catches duplicate ids, dangling lines and bad indices', () => {
 
   p = clone();
   const width = p.patcher.devicewidth;
-  const dial = p.patcher.boxes.find((w) => w.box.maxclass === 'live.dial').box;
-  dial.presentation_rect = [width - 10, 150, 46, 58];
+  const knob = p.patcher.boxes.find((w) => w.box.varname === 'spice_knob').box;
+  knob.presentation_rect = [width - 10, 150, 46, 58];
   assert.ok(validate(p, 'x', MAIN).some((e) => new RegExp('outside ' + width + 'x169').test(e)));
 
   p = clone();
-  const mainDials = p.patcher.boxes.filter((w) => w.box.varname === 'spice' || w.box.varname === 'length').map((w) => w.box);
-  mainDials[1].presentation_rect = mainDials[0].presentation_rect.slice();
+  const mainKnobs = p.patcher.boxes.filter((w) => w.box.varname === 'spice_knob' || w.box.varname === 'length_knob').map((w) => w.box);
+  mainKnobs[1].presentation_rect = mainKnobs[0].presentation_rect.slice();
   assert.ok(validate(p, 'x', MAIN).some((e) => /overlap in presentation/.test(e)));
 
   p = clone();

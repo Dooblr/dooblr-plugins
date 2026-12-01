@@ -1,6 +1,7 @@
 // Build the device folder from the sources:
 //   device/dooblr-chords/dooblr_chords.js   engine (manifest order) + src/max/main.js
 //   device/dooblr-chords/dooblr_blocks.js   src/max/blocks.js
+//   device/dooblr-chords/dooblr_knob.js     src/max/knob.js
 //   device/dooblr-chords/dooblr-chords.amxd src/patcher/dooblr-chords.maxpat in an unfrozen amxd
 'use strict';
 const fs = require('fs');
@@ -29,6 +30,7 @@ function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const controller = buildController();
   const blocks = header('dooblr_blocks.js', ['src/max/blocks.js']) + read('src/max/blocks.js');
+  const knob = header('dooblr_knob.js', ['src/max/knob.js']) + read('src/max/knob.js');
   const patcher = JSON.parse(read('src/patcher/dooblr-chords.maxpat'));
   const device = amxd.write(patcher, { type: 'midi' });
 
@@ -38,6 +40,7 @@ function main() {
 
   fs.writeFileSync(path.join(OUT, 'dooblr_chords.js'), controller);
   fs.writeFileSync(path.join(OUT, 'dooblr_blocks.js'), blocks);
+  fs.writeFileSync(path.join(OUT, 'dooblr_knob.js'), knob);
   fs.writeFileSync(path.join(OUT, 'dooblr-chords.amxd'), device);
   console.log('built ' + path.relative(ROOT, OUT) + '/ (amxd ' + device.length + ' bytes, ' +
     patcher.patcher.boxes.length + ' boxes, ' + patcher.patcher.lines.length + ' lines)');

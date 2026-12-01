@@ -71,7 +71,7 @@ var BUTTON_HINTS = {
 };
 
 // The compact source chip on the main view (hidden when no source is loaded).
-var BADGE_RECT = [504, 2, 108, 22];
+var BADGE_RECT = [590, 36, 102, 22];
 var badgeOn = false;
 
 // Spice macro: never apply Spice -> Color/Chromatic, and never setControl
@@ -208,6 +208,18 @@ function param(name, value) {
   if (name === 'octave') { value = E.octaveFromTab(value); }
   settings[name] = value;
   settings = E.normalize(settings);
+  if (name === 'spice' || name === 'length') {
+    syncKnob(name, settings[name]);
+    // Keep the hidden live.dial in lockstep (automation / MIDI mapping).
+    // Do not message the live.* object until postInit — Set restore may still
+    // be running (AManeuver).
+    if (liveReady) {
+      try {
+        var hidden = getObj(name);
+        if (hidden) { hidden.message('set', settings[name]); }
+      } catch (eHid) {}
+    }
+  }
   if (name === 'kind' && settings.kind !== before && source) { locks = []; }
   if (name === 'playmode') {
     applyPlayMode(before);
@@ -581,6 +593,22 @@ function setControl(varname, value) {
     var ui = getObj('ui_' + varname);
     if (ui) { ui.message('set', v); }
   } catch (e2) {}
+  syncKnob(varname, v);
+}
+
+function knobName(param) {
+  if (param === 'spice') { return 'spice_knob'; }
+  if (param === 'length') { return 'length_knob'; }
+  return null;
+}
+
+function syncKnob(param, value) {
+  var vn = knobName(param);
+  if (!vn) { return; }
+  try {
+    var obj = getObj(vn);
+    if (obj) { obj.message('set', value); }
+  } catch (e) {}
 }
 
 function syncUiClones() {
@@ -593,6 +621,9 @@ function syncUiClones() {
     if (!obj) { continue; }
     try { obj.message('set', controlValue(name, settings[name])); } catch (e) {}
   }
+  // jsui knobs are not Live parameters, so they are safe to set during/after init.
+  syncKnob('spice', settings.spice);
+  syncKnob('length', settings.length);
 }
 
 function clearDrop() {

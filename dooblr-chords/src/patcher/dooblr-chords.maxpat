@@ -44,8 +44,8 @@
     "boxanimatetime": 200,
     "enablehscroll": 1,
     "enablevscroll": 1,
-    "devicewidth": 620,
-    "description": "Chord progression generator with CLIP and LIVE modes, an Octave switch, Spice/Length knobs, and a harmony bus for dooblr-chord-receiver.",
+    "devicewidth": 700,
+    "description": "Chord progression generator with CLIP and LIVE modes, an Octave switch, large Spice/Length knobs, and a harmony bus for dooblr-chord-receiver.",
     "digest": "",
     "tags": "",
     "style": "",
@@ -79,14 +79,14 @@
           "patching_rect": [
             0,
             0,
-            620,
+            700,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
             0,
             0,
-            620,
+            700,
             169
           ]
         }
@@ -118,14 +118,14 @@
           "patching_rect": [
             0,
             0,
-            152,
+            166,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
             0,
             0,
-            152,
+            166,
             169
           ]
         }
@@ -158,14 +158,14 @@
             0,
             4,
             3,
-            24
+            30
           ],
           "presentation": 1,
           "presentation_rect": [
             0,
             4,
             3,
-            24
+            30
           ]
         }
       },
@@ -192,13 +192,7 @@
             110,
             14
           ],
-          "presentation": 1,
-          "presentation_rect": [
-            160,
-            3,
-            110,
-            14
-          ]
+          "presentation": 0
         }
       },
       {
@@ -206,7 +200,7 @@
           "maxclass": "comment",
           "numinlets": 1,
           "numoutlets": 0,
-          "text": "v0.9.0",
+          "text": "v0.9.1",
           "fontname": "Arial",
           "fontsize": 9,
           "textcolor": [
@@ -219,17 +213,17 @@
           "background": 0,
           "id": "obj-5",
           "patching_rect": [
-            272,
-            4,
+            648,
+            6,
             44,
-            12
+            14
           ],
           "presentation": 1,
           "presentation_rect": [
-            272,
-            4,
+            648,
+            6,
             44,
-            12
+            14
           ]
         }
       },
@@ -248,7 +242,7 @@
           "text": "Generate",
           "texton": "Generate",
           "fontname": "Arial Bold",
-          "fontsize": 12,
+          "fontsize": 14,
           "activebgcolor": [
             0.373,
             0.702,
@@ -334,9 +328,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            70,
-            140,
-            28
+            38,
+            150,
+            32
           ]
         }
       },
@@ -355,7 +349,7 @@
           "text": "Reroll",
           "texton": "Reroll",
           "fontname": "Arial Bold",
-          "fontsize": 10,
+          "fontsize": 11,
           "activebgcolor": [
             0.145,
             0.161,
@@ -441,9 +435,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            148,
-            68,
-            18
+            138,
+            73,
+            24
           ]
         }
       },
@@ -472,14 +466,14 @@
           ],
           "id": "obj-12",
           "patching_rect": [
-            152,
+            166,
             0,
             1,
             169
           ],
           "presentation": 1,
           "presentation_rect": [
-            152,
+            166,
             0,
             1,
             169
@@ -511,10 +505,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            320,
-            4,
+            450,
+            10,
             28,
-            12
+            16
           ],
           "varname": "key_label"
         }
@@ -532,7 +526,7 @@
           ],
           "parameter_enable": 1,
           "fontname": "Arial",
-          "fontsize": 11,
+          "fontsize": 12,
           "activebgcolor": [
             0.145,
             0.161,
@@ -613,10 +607,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            348,
-            2,
+            480,
+            4,
             48,
-            22
+            30
           ]
         }
       },
@@ -633,7 +627,7 @@
           ],
           "parameter_enable": 1,
           "fontname": "Arial",
-          "fontsize": 11,
+          "fontsize": 12,
           "activebgcolor": [
             0.145,
             0.161,
@@ -709,10 +703,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            398,
-            2,
-            100,
-            22
+            532,
+            4,
+            108,
+            30
           ]
         }
       },
@@ -739,13 +733,7 @@
             140,
             12
           ],
-          "presentation": 1,
-          "presentation_rect": [
-            382,
-            26,
-            230,
-            12
-          ],
+          "presentation": 0,
           "varname": "length_label"
         }
       },
@@ -817,18 +805,12 @@
           "annotation": "Length is the number of chords in the progression.",
           "id": "obj-20",
           "patching_rect": [
-            400,
-            40,
+            1960,
+            132,
             70,
             76
           ],
-          "presentation": 1,
-          "presentation_rect": [
-            382,
-            38,
-            230,
-            94
-          ],
+          "presentation": 0,
           "dialcolor": [
             0.173,
             0.188,
@@ -885,10 +867,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            160,
-            134,
-            452,
-            31
+            174,
+            136,
+            518,
+            29
           ],
           "varname": "blocks"
         }
@@ -1169,7 +1151,7 @@
           "text": "LEAD",
           "texton": "LEAD",
           "fontname": "Arial Bold",
-          "fontsize": 12,
+          "fontsize": 13,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1259,9 +1241,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            124,
-            140,
-            22
+            106,
+            150,
+            28
           ]
         }
       },
@@ -1301,16 +1283,16 @@
           "background": 0,
           "id": "obj-77",
           "patching_rect": [
-            268,
+            590,
             16,
-            124,
-            20
+            102,
+            22
           ],
           "presentation": 1,
           "presentation_rect": [
-            504,
-            2,
-            108,
+            590,
+            36,
+            102,
             22
           ],
           "varname": "srcbadge"
@@ -1331,7 +1313,7 @@
           "text": "ADVANCED",
           "texton": "ADVANCED",
           "fontname": "Arial",
-          "fontsize": 8.5,
+          "fontsize": 10,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1403,10 +1385,10 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            80,
-            148,
-            68,
-            18
+            85,
+            138,
+            73,
+            24
           ]
         }
       },
@@ -1425,7 +1407,7 @@
           "num_lines_patching": 1,
           "num_lines_presentation": 1,
           "fontname": "Arial Bold",
-          "fontsize": 12,
+          "fontsize": 14,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1499,8 +1481,8 @@
           "presentation_rect": [
             8,
             4,
-            140,
-            24
+            150,
+            30
           ],
           "saved_attribute_attributes": {
             "valueof": {
@@ -1554,7 +1536,7 @@
           "text": "TO CLIP",
           "texton": "TO CLIP",
           "fontname": "Arial Bold",
-          "fontsize": 11,
+          "fontsize": 13,
           "activebgcolor": [
             0.145,
             0.161,
@@ -1640,9 +1622,9 @@
           "presentation": 1,
           "presentation_rect": [
             8,
-            100,
-            140,
-            22
+            74,
+            150,
+            28
           ]
         }
       },
@@ -1805,18 +1787,12 @@
           "annotation": "Spice is a macro for how adventurous the progression is: it sets Color and Chromatic together along a fixed curve. The individual Color and Chromatic knobs stay in the Advanced window.",
           "id": "obj-110",
           "patching_rect": [
-            300,
-            40,
+            1960,
+            96,
             70,
             76
           ],
-          "presentation": 1,
-          "presentation_rect": [
-            160,
-            38,
-            214,
-            94
-          ]
+          "presentation": 0
         }
       },
       {
@@ -1836,13 +1812,7 @@
           ],
           "ignoreclick": 1,
           "background": 0,
-          "presentation": 1,
-          "presentation_rect": [
-            160,
-            26,
-            214,
-            12
-          ],
+          "presentation": 0,
           "patching_rect": [
             116,
             38,
@@ -6734,7 +6704,7 @@
           "num_lines_patching": 1,
           "num_lines_presentation": 1,
           "fontname": "Arial Bold",
-          "fontsize": 9,
+          "fontsize": 11,
           "activebgcolor": [
             0.145,
             0.161,
@@ -6799,17 +6769,17 @@
           "annotation": "Octave transposes the generated progression by whole octaves (-2 to +2) in CLIP (written clips) and LIVE (realtime) modes. In LIVE the change applies at the next chord, so every note-on still gets exactly one matching note-off. Receivers keep snapping correctly because pitch classes do not change.",
           "id": "obj-240",
           "patching_rect": [
-            8,
+            174,
             400,
-            140,
-            24
+            270,
+            30
           ],
           "presentation": 1,
           "presentation_rect": [
-            8,
-            42,
-            140,
-            24
+            174,
+            4,
+            270,
+            30
           ],
           "saved_attribute_attributes": {
             "valueof": {
@@ -6851,13 +6821,7 @@
           ],
           "ignoreclick": 1,
           "background": 0,
-          "presentation": 1,
-          "presentation_rect": [
-            8,
-            30,
-            140,
-            11
-          ],
+          "presentation": 0,
           "patching_rect": [
             8,
             380,
@@ -6882,6 +6846,80 @@
             250,
             150,
             22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "jsui",
+          "filename": "dooblr_knob.js",
+          "jsarguments": [
+            "spice",
+            0,
+            100,
+            35,
+            "pct"
+          ],
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "parameter_enable": 0,
+          "border": 0,
+          "annotation_name": "Spice",
+          "annotation": "Spice is a 0-100 macro for how adventurous the progression is (Color and Chromatic). Drag vertically; double-click resets to 35. The saved Live parameter is the hidden Spice dial.",
+          "id": "obj-243",
+          "varname": "spice_knob",
+          "presentation": 1,
+          "presentation_rect": [
+            174,
+            36,
+            200,
+            98
+          ],
+          "patching_rect": [
+            300,
+            200,
+            200,
+            98
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "jsui",
+          "filename": "dooblr_knob.js",
+          "jsarguments": [
+            "length",
+            2,
+            16,
+            4,
+            "int"
+          ],
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "parameter_enable": 0,
+          "border": 0,
+          "annotation_name": "Length",
+          "annotation": "Length is the number of chords in the progression (2-16). Drag vertically; double-click resets to 4. The saved Live parameter is the hidden Length dial.",
+          "id": "obj-244",
+          "varname": "length_knob",
+          "presentation": 1,
+          "presentation_rect": [
+            382,
+            36,
+            200,
+            98
+          ],
+          "patching_rect": [
+            520,
+            200,
+            200,
+            98
           ]
         }
       }
@@ -7867,6 +7905,30 @@
           ],
           "destination": [
             "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-243",
+            0
+          ],
+          "destination": [
+            "obj-112",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-244",
+            0
+          ],
+          "destination": [
+            "obj-44",
             0
           ]
         }
