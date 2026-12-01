@@ -17,13 +17,13 @@ Read `design/INDEX.md` first. This file has two parts:
 ## Generated map
 
 - Kind: Max for Live MIDI effect that writes chord progressions into Session View clip slots.
-- Version: 0.10.0
+- Version: 0.11.0
 - Last source change: 2026-12-01
-- Source tree: `562159b10a1f` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-chords`)
+- Source tree: `2bae5567a268` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-chords`)
 - Build/test: `dooblr-chords/scripts/build.js`
 - Device: device width 700 px
 
-### Parameters (33 rows, 33 parameters after loops; from `src/patcher/dooblr-chords.maxpat`)
+### Parameters (34 rows, 34 parameters after loops; from `src/patcher/dooblr-chords.maxpat`)
 
 `{n}` = index or name filled in by a loop; `x` = loop condition or repeat count.
 
@@ -57,11 +57,12 @@ Read `design/INDEX.md` first. This file has two parts:
 | evolve | live.tab enum | Evolve | [Off, 1 cycle, 2 cycles, 4 cycles] | 0 |  |
 | buschan | live.tab enum | Bus Channel | [A, B, C, D] | 0 |  |
 | octave | live.tab enum | Octave | [-2, -1, 0, +1, +2] | 2 |  |
-| rhythm | live.tab enum | Rhythm | [OFF, COMP] | 0 |  |
+| rhythm | live.tab enum | Rhythm | [OFF, ON] | 0 |  |
 | follow | live.dial int | Follow | 0..100 | 100 |  |
 | rgrid | live.tab enum | Comp Grid | [1/16, 1/32] | 0 |  |
 | rlearn | live.tab enum | Comp Learn | [1, 2, 4] | 1 |  |
 | rlock | live.text enum | Comp Lock | [off, on] | 0 |  |
+| rmode | live.tab enum | Rhythm Mode | [A CHANGES, B TRIGGER] | 1 |  |
 
 ### Source map
 
@@ -86,7 +87,7 @@ Read `design/INDEX.md` first. This file has two parts:
 | `src/engine/midifile.js` | dooblr-chords engine: Standard MIDI File reader (ES5, host independent). |
 | `src/engine/protocol.js` | dooblr-chords harmony bus protocol (ES5, host independent). |
 | `src/engine/render.js` | dooblr-chords engine: turn voiced chords into clip notes (ES5). |
-| `src/engine/rhythm.js` | dooblr-chords engine: Comp rhythm — extract an onset grid from clip or learned MIDI notes and re-attack... |
+| `src/engine/rhythm.js` | dooblr-chords engine: clip-driven rhythm (ES5). |
 | `src/engine/rng.js` | dooblr-chords engine: seeded random numbers (ES5, host independent). |
 | `src/engine/scheduler.js` | dooblr-chords LIVE scheduler (ES5, host independent). |
 | `src/engine/snap.js` | dooblr-chord-receiver: pitch mapping and note-off bookkeeping (ES5). |
@@ -123,7 +124,7 @@ Read `design/INDEX.md` first. This file has two parts:
 - `tests/notes.test.js` (6): default Notes is Triad (3), and 0.6.0 Auto/2 values fall back to a triad, each Notes setting writes exactly N unique MIDI notes, including the bass, the clip note list has exactly N unique sounding voices at each chord onset, Color and Spice do not change the Notes count, block names and applyNotes spelling match the chord type, Notes forces VAR/B derived chords to N sounding voices
 - `tests/octave.test.js` (7): octave tab converts to -2..+2 and normalize clamps, CLIP notes shift by whole octaves and keep pitch classes, clip names stay stable at octave 0 and gain a suffix otherwise, octave clamps every note to MIDI 0..127, including extremes, Lead notes are transposed too, harmony broadcast pitch classes and bassMidi ignore octave (receivers stay correct), LIVE applies octave at the next chord; mid-chord notes are not retuned; offs match ons
 - `tests/protocol.test.js` (4): protocol encode/decode round-trips harmony and hello, CLIP/LIVE position: chord index follows song beats around the loop, payload includes key, scale, chord pcs, bass and a name, identity ignores beat so keep-alives can be skipped
-- `tests/rhythm.test.js` (9): extractPattern quantizes to the grid and collapses simultaneous notes, extractPattern ignores muted notes and empty input is empty, followHits: 0 is empty, 100 keeps every hit exactly, mid drops quiet hits and blends length, applyComp re-attacks the current voicing, clips at chord changes, and pairs ons with offs, applyComp loops the pattern in phase with bars over a longer progression, applyComp returns null when the pattern is empty so the caller can keep sustain, LIVE learn buffer is a rolling window and rlock freezes it, engine build with COMP writes comped notes and · COMP in the clip name; follow 0 is sustain, engine defaults add rhythm OFF and follow 100 without renaming existing params
+- `tests/rhythm.test.js` (15): extractPattern quantizes to the grid and collapses simultaneous notes, extractPattern ignores muted notes and empty input is empty, followHits: 0 is empty, 100 keeps every hit exactly, mid drops quiet hits and blends length, collapseTriggers merges onsets within the 10 ms window and keeps the loudest velocity, passesFollow and scaleVelocity cover the accent threshold and incoming velocity, triggerClipNotes plays the voicing at each onset, clips at the next chord, and pairs notes, triggerClipNotes with Lead is monophonic (highest pitch), realtime TRIGGER collapses simultaneous onsets and pairs every note-on with one note-off, TRIGGER note-offs are paired on chord-change, flush, and a second hit after release, CHANGES change points sit on (accented) onsets, cycle by LENGTH, and fall back when empty, CHANGES realtime advances on accepted hits and flushes with paired offs, LIVE learn buffer is a rolling window and rlock freezes it, engine TRIGGER writes triggered hits and · TRIG in the clip name; default rmode is TRIGGER, engine CHANGES places slots on clip onsets, cycles when hits exceed LENGTH, falls back to bars per chord, engine defaults add rhythm OFF, rmode TRIGGER, and follow 100 without renaming existing params
 - `tests/scheduler.test.js` (14): nextBar snaps to the current bar line or the next one, chordAt follows song position around the loop, LIVE waits for the next bar, then attacks the chord for that position, starts immediately when transport is already on a bar line, every note-on gets exactly one note-off: loop, stop, no overlaps, mode switch to CLIP releases held notes, knob changes apply at the next chord boundary, not immediately, Generate/Reroll in LIVE applies at the next bar, playhead jump releases then attacks the chord at the new position, LEAD is monophonic live, still offs-before-ons, EVOLVE mutates inner chords deterministically with seed and cycle, EVOLVE fires at cycle wrap, not mid-cycle, and keeps bookkeeping clean, defaults add playmode CLIP and evolve Off without changing Notes, reroll mid-play releases then attacks, no leftover pitches
 - `tests/snap.test.js` (8): TONES snaps to the nearest chord tone; ties go down; exact stays, snap direction up/down, including already-a-tone, SCALE snaps to the key/mode, BASS uses the incoming octave, FOLLOW transposes from the reference, Range wraps a snapped pitch into one octave at register, refcount: two inputs mapped to one output, one note-off does not cut the other, retrigger on chord change remaps held notes; offs before ons; no stuck pitches, passthrough with no harmony sends the original pitch; flush clears it, every note-on has exactly one note-off after flush, including retrigger mid-hold
 - `tests/source.test.js` (12): midifile reads notes in beats, names, running status and note-on 0 offs, midifile reads format 1, other divisions and rounds the length up to whole bars, midifile rejects files that are not SMF with readable errors, analysis finds the chords and key of a block-chord clip, analysis merges repeated chords, ignores muted notes and reports empty clips, analysis round-trips generated progressions (pitch classes match), VAR keeps the key, length, rhythm, first and last chords, and is deterministic, VAR with Chromatic 0 stays in the key; other lengths use uniform slots, VAR keeps locked chords, B section moves away, ends on a chord that leads home, and fills the clip, B section keeps the rhythm plan when asked (locks during Reroll), engine without a source is unchanged by the kind setting
