@@ -96,7 +96,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: CLIP, two hero knobs, one chord locked',
     inactive: ['density', 'commit'],
-    values: { lead: 0, notes: 0, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 1, follow: 100 },
+    values: { lead: 0, notes: 0, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 1, rmode: 1, follow: 100 },
     badge: '',
     blocks: { heading: 'PROGRESSION', status: 'Wrote A min \u00B7 TRI \u00B7 Col35 Chr10 to slot 2.', level: 'ok', locked: 1,
       chords: [chord('Am', 'i'), chord('F', 'VI', { locked: true }), chord('C', 'III'), chord('G', 'VII')] }
@@ -104,7 +104,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: LIVE mode, playhead on the second chord, TO CLIP available',
     inactive: ['write', 'density'],
-    values: { lead: 0, notes: 0, playmode: 1, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 0, follow: 100 },
+    values: { lead: 0, notes: 0, playmode: 1, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 0, rmode: 1, follow: 100 },
     badge: '',
     blocks: { heading: 'PROGRESSION', status: 'LIVE: playing.', level: 'ok', locked: 0,
       playIndex: 1, playmode: 1, lead: 0,
@@ -113,7 +113,7 @@ const MAIN_STATES = [
   {
     title: 'Main view: Lead on, source badge visible',
     inactive: ['notes', 'commit'],
-    values: { lead: 1, notes: 2, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 1, follow: 70 },
+    values: { lead: 1, notes: 2, playmode: 0, spice: 35, length: 4, root: 9, mode: 1, octave: 2, rhythm: 1, rmode: 0, follow: 70 },
     badge: 'VAR \u00B7 my riff',
     blocks: { heading: 'LEAD', status: 'Wrote Lead \u00B7 A min \u00B7 9th \u00B7 Col35 Chr10 to slot 2.', level: 'ok', locked: 1,
       chords: [chord('Am9', 'i9'), chord('Fmaj9', 'VImaj9', { locked: true }), chord('Cmaj9', 'IIImaj9'), chord('G9', 'VII9')] }
@@ -165,7 +165,9 @@ if (ADVANCED) {
       knobs: {
         spice_knob: knobOf('spice_knob', ['spice', 0, 100, 35, 'pct'], 'spice')(s),
         length_knob: knobOf('length_knob', ['length', 2, 16, 4, 'int'], 'length')(s),
-        follow_knob: knobOf('follow_knob', ['follow', 0, 100, 100, 'pct'], 'follow')(s)
+        follow_knob: (s.values.rhythm && s.values.rmode === 0)
+          ? knobOf('follow_knob', ['follow', 0, 100, 100, 'pct'], 'follow')(s)
+          : null
       }
     }))
   };

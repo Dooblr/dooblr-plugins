@@ -42,7 +42,7 @@ var S = DC.scheduler;
 var PARAM_NAMES = ['root', 'mode', 'length', 'duration', 'color', 'chromatic',
   'register', 'spread', 'bass', 'velocity', 'humanize', 'seed', 'kind', 'lead', 'density', 'notes',
   'playmode', 'evolve', 'buschan', 'spice', 'octave',
-  'rhythm', 'follow', 'rgrid', 'rlearn', 'rlock'];
+  'rhythm', 'follow', 'rgrid', 'rlearn', 'rlock', 'rmode'];
 
 var settings = E.normalize(E.DEFAULTS);
 var locks = [];
@@ -69,11 +69,12 @@ var BUTTON_HINTS = {
   spice: 'Spice is a macro for how adventurous the progression is. It sets Color and Chromatic together along a fixed curve. The individual Color and Chromatic knobs stay in the Advanced window.',
   octave: 'Octave transposes the generated progression by whole octaves (-2 to +2) in CLIP (written clips) and LIVE (realtime) modes. In LIVE the change applies at the next chord, so every note-on still gets exactly one matching note-off. Pitch classes are unchanged, so receivers keep snapping correctly.',
   notes: 'Notes sets the chord type: a triad (3 notes), 7th (4), 9th (5) or 11th (6). Color and Spice still colour the tones — alterations, borrowed chords and substitutions — but they do not change how many notes each chord has. When Bass is on, the bass is one of those notes: it takes the root out of the upper voicing, so a triad still has three sounding voices. A slash bass is also one of the N.',
-  rhythm: 'RHYTHM COMP plays the generated chords using the rhythm of the MIDI clip playing on this track (CLIP mode) or of incoming MIDI (LIVE mode). OFF is the usual sustained chords. With no clip or nothing learned, COMP behaves like OFF.',
-  follow: 'FOLLOW blends Comp toward the source rhythm: 0 keeps sustained chords, 100 copies the pattern exactly, and values in between keep the more accented hits and lengthen them toward the next hit.',
-  rgrid: 'Comp grid: onsets snap to 1/16 or 1/32 notes.',
-  rlearn: 'In LIVE mode, Comp learns incoming MIDI over the last 1, 2 or 4 bars.',
-  rlock: 'LOCK freezes the learned Comp pattern so new incoming MIDI does not change it.'
+  rhythm: 'RHYTHM uses the MIDI clip on this track (or incoming MIDI in LIVE) to drive the chords. OFF is the usual sustained, bars-per-chord playback. Turn it on and pick A CHANGES or B TRIGGER.',
+  follow: 'FOLLOW (A CHANGES) is the accent threshold. 100 keeps every hit as a chord change; lower values keep only louder hits. Hidden in B TRIGGER.',
+  rmode: 'A CHANGES: clip or incoming hits decide when the chord advances, and the device still sounds the chords. B TRIGGER (default): each incoming note triggers the current chord voicing and is consumed, like a trigger. The device\'s own scheduled playback is muted in TRIGGER.',
+  rgrid: 'Grid (Advanced, used when reading a clip for CHANGES fallback timing): onsets snap to 1/16 or 1/32 notes.',
+  rlearn: 'Previously used to learn a Comp pattern in LIVE. Unused in 0.11; kept so existing Sets recall the saved value.',
+  rlock: 'Previously froze a learned Comp pattern. Unused in 0.11; kept so existing Sets recall the saved value.'
 };
 
 // The compact source chip on the main view (hidden when no source is loaded).
@@ -114,13 +115,104 @@ var learnBuf = DC.rhythm.createLearn({ bars: 2, barBeats: 4 });
 var lastClipPollAt = 0;
 var lastClipSig = '';
 var clipPollTicks = 0;
+var lastTriggers = null;
+var lastChangeSet = null;
+var trigPlayer = DC.rhythm.createTriggerPlayer({ windowMs: 10 });
+var chgPlayer = DC.rhythm.createChangesPlayer();
+var triggerLog = [];
+var changeLog = [];
+var openTrigBeats = {};
+var changesArmed = false;
+var lastSoundIndex = -1;
 var BOUNDARY_PARAMS = {
   root: 1, mode: 1, length: 1, duration: 1, color: 1, chromatic: 1, spice: 1, notes: 1,
   register: 1, spread: 1, bass: 1, velocity: 1, humanize: 1, density: 1, lead: 1,
-  kind: 1, seed: 1, octave: 1, rhythm: 1, follow: 1, rgrid: 1
+  kind: 1, seed: 1, octave: 1, follow: 1, rgrid: 1
 };
 
 function isLive() { return !!settings.playmode; }
+function isTriggerMode() { return !!(settings.rhythm && settings.rmode); }
+function isChangesMode() { return !!(settings.rhythm && !settings.rmode); }
+
+function shallowCopy(obj) {
+  var o = {}, k;
+  if (!obj) { return obj; }
+  for (k in obj) { if (obj.hasOwnProperty(k)) { o[k] = obj[k]; } }
+  return o;
+}
+
+function mutedBuild(build) {
+  var o = shallowCopy(build);
+  if (o) { o.notes = []; }
+  return o;
+}
+
+function setSchedBuild(build) {
+  if (!build) { return; }
+  S.setBuild(sched, settings.rhythm ? mutedBuild(build) : build);
+}
+
+function queueLiveBuild(build, when) {
+  if (!build) { return; }
+  S.queueBuild(sched, settings.rhythm ? mutedBuild(build) : build, when);
+}
+
+function harmonicOf(build) {
+  if (!build) { return null; }
+  return { slots: build.gridSlots || build.slots, lengthBeats: build.gridLengthBeats || build.lengthBeats };
+}
+
+function nowMs() {
+  return (typeof Date !== 'undefined' && Date.now) ? Date.now() : 0;
+}
+
+function nowBeats() {
+  return (lastClockSnap && typeof lastClockSnap.beats === 'number') ? lastClockSnap.beats : 0;
+}
+
+function currentChordIndex() {
+  var build, beats, idx;
+  if (isChangesMode() && chgPlayer && chgPlayer.index >= 0) { return chgPlayer.index; }
+  build = soundingBuild() || current;
+  if (!build) { return 0; }
+  if (isLive() && sched.started && sched.chordIndex >= 0 && !isChangesMode()) { return sched.chordIndex; }
+  beats = nowBeats();
+  idx = S.chordAt(harmonicOf(build), beats);
+  return (idx >= 0) ? idx : 0;
+}
+
+function playIndexForState() {
+  if (!current) { return -1; }
+  if (isChangesMode() && chgPlayer && chgPlayer.index >= 0) { return chgPlayer.index; }
+  if (isTriggerMode()) { return currentChordIndex(); }
+  if (isLive() && sched.started) { return sched.chordIndex; }
+  return -1;
+}
+
+function resetRhythmLogs() {
+  triggerLog = [];
+  changeLog = [];
+  openTrigBeats = {};
+}
+
+function flushRhythm() {
+  var evs;
+  evs = DC.rhythm.triggerFlush(trigPlayer);
+  emitMidi({ events: evs });
+  evs = DC.rhythm.changesFlush(chgPlayer);
+  emitMidi({ events: evs });
+  openTrigBeats = {};
+  changesArmed = false;
+  lastSoundIndex = -1;
+}
+
+function updateRhythmUi() {
+  var showFollow = !!(settings.rhythm && !settings.rmode);
+  try {
+    var knob = getObj('follow_knob');
+    if (knob) { knob.message('hidden', showFollow ? 0 : 1); }
+  } catch (e) {}
+}
 
 
 // ---- messages -------------------------------------------------------------
@@ -205,6 +297,7 @@ function postInit() {
   startClock();
   bindDevice();
   syncUiClones();
+  updateRhythmUi();
   broadcastHarmony(null, true);
 }
 
@@ -241,10 +334,20 @@ function param(name, value) {
   if (name === 'rlock') {
     learnBuf.locked = !!settings.rlock;
   }
-  if (name === 'rhythm' && settings.rhythm && !isLive() && liveReady) {
-    defer(pullClipPattern);
+  if (name === 'rhythm' || name === 'rmode') {
+    flushRhythm();
+    updateRhythmUi();
+    if (name === 'rhythm' && settings.rhythm && !isLive() && liveReady) {
+      defer(pullClipPattern);
+    }
+    refresh();
+    if (isLive() && current) { setSchedBuild(current); }
+    sendState();
+    broadcastHarmony(lastClockSnap, true);
+    return;
   }
   if (name === 'playmode') {
+    flushRhythm();
     applyPlayMode(before);
     refresh();
     return;
@@ -263,7 +366,7 @@ function param(name, value) {
     if (spiceReady) { applySpice(settings.spice); }
     refresh();
     if (isLive() && BOUNDARY_PARAMS.spice && sched.started && sched.playing) {
-      S.queueBuild(sched, current, 'chord');
+      queueLiveBuild(current, 'chord');
       setStatus('info', 'LIVE: that change applies at the next chord.');
       sendState();
     }
@@ -274,7 +377,7 @@ function param(name, value) {
   }
   refresh();
   if (isLive() && BOUNDARY_PARAMS[name] && sched.started && sched.playing) {
-    S.queueBuild(sched, current, 'chord');
+    queueLiveBuild(current, 'chord');
     setStatus('info', 'LIVE: that change applies at the next chord.');
     sendState();
   }
@@ -287,7 +390,8 @@ function generate() {
   if (!isLive()) { pullClipPattern(); }
   refresh();
   if (isLive()) {
-    S.queueBuild(sched, current, 'bar');
+    resetRhythmLogs();
+    queueLiveBuild(current, 'bar');
     setStatus('ok', 'New progression starts at the next bar.');
     sendState();
     return;
@@ -305,7 +409,8 @@ function reroll() {
   pickNewSeed();
   refresh();
   if (isLive()) {
-    S.queueBuild(sched, current, 'bar');
+    resetRhythmLogs();
+    queueLiveBuild(current, 'bar');
     setStatus('ok', 'Reroll starts at the next bar.');
     sendState();
     return;
@@ -332,7 +437,7 @@ function commit() {
     sendState();
     return;
   }
-  var build = soundingBuild() || current;
+  var build = buildForCommit() || soundingBuild() || current;
   if (!build) { refresh(); build = current; }
   if (!build) { return; }
   writeClip(build, { tag: 'LIVE' });
@@ -574,14 +679,20 @@ function setStatus(level, text) {
   statusText = text;
 }
 
-function activePattern() {
-  if (!settings.rhythm || settings.follow <= 0) { return null; }
-  if (compPattern && !compPattern.empty) { return compPattern; }
-  return null;
+function rhythmExtras() {
+  var extras = {};
+  if (!settings.rhythm) { return extras; }
+  if (settings.rmode === 1) {
+    if (lastTriggers && lastTriggers.length) { extras.triggers = lastTriggers; }
+  } else if (lastChangeSet && lastChangeSet.slots && lastChangeSet.slots.length) {
+    extras.changeSlots = lastChangeSet.slots;
+    extras.lengthBeats = lastChangeSet.lengthBeats;
+  }
+  return extras;
 }
 
 function refresh() {
-  var extras = { pattern: activePattern() };
+  var extras = rhythmExtras();
   if (!source) {
     trimLocks(settings.length);
     current = E.build(settings, locks, null, extras);
@@ -662,9 +773,18 @@ function syncUiClones() {
   try {
     var g = getObj('ui_rgrid');
     if (g) { g.message('enum', '1/16', '1/32'); }
-    var l = getObj('ui_rlearn');
-    if (l) { l.message('enum', '1', '2', '4'); }
   } catch (eEnum) {}
+  try {
+    var hideLearn = ['ui_rlearn', 'rlearn_label', 'ui_rlock', 'rlock_label'];
+    var hi, hobj;
+    for (hi = 0; hi < hideLearn.length; hi++) {
+      hobj = getObj(hideLearn[hi]);
+      if (hobj) { hobj.message('presentation', 0); hobj.message('hidden', 1); }
+    }
+    var row = getObj('comp_row_label');
+    if (row) { row.message('set', 'RHYTHM'); }
+  } catch (eHide) {}
+  updateRhythmUi();
 }
 
 function clearDrop() {
@@ -724,7 +844,7 @@ function soundingBuild() {
 function sendState() {
   var view = soundingBuild();
   if (!view) { return; }
-  var playIndex = (isLive() && sched.started) ? sched.chordIndex : -1;
+  var playIndex = playIndexForState();
   var state = {
     chords: view.display,
     heading: view.heading || (view.derived ? view.derived.heading : 'PROGRESSION'),
@@ -810,6 +930,11 @@ function updateButtons() {
     : BUTTON_HINTS.evolve + ' It is dimmed in CLIP mode: Evolve only runs while the device is playing a live progression.');
   setActive('buschan', ready, BUTTON_HINTS.buschan + (ready ? '' : waiting));
   setGenerateLabel(leadOn, live);
+  setActive('rhythm', ready, BUTTON_HINTS.rhythm + (ready ? '' : waiting));
+  setActive('rmode', ready && !!settings.rhythm, settings.rhythm
+    ? BUTTON_HINTS.rmode
+    : BUTTON_HINTS.rmode + ' It is dimmed because RHYTHM is off.');
+  updateRhythmUi();
 }
 
 function setGenerateLabel(leadOn, live) {
@@ -831,7 +956,7 @@ function setGenerateLabel(leadOn, live) {
 function applyPlayMode(previous) {
   var live = isLive();
   S.setEvolveEvery(sched, E.evolveEvery(settings.evolve));
-  if (current) { S.setBuild(sched, current); }
+  if (current) { setSchedBuild(current); }
   S.setLive(sched, live);
   if (live) {
     startClock();
@@ -872,6 +997,7 @@ function teardownLive() {
 }
 
 function silenceLive() {
+  flushRhythm();
   S.setLive(sched, false);
   var out = S.process(sched, { playing: false, beats: 0, barBeats: 4, tempo: 120 }, {});
   emitMidi(out);
@@ -941,28 +1067,69 @@ function emitMidi(out) {
   }
 }
 
+function evolveHook(prev, cycle) {
+  var next = E.evolveBuild(prev, cycle, locks);
+  if (next) { current = next; }
+  return settings.rhythm ? mutedBuild(next) : next;
+}
+
+function processLiveClock(clockSnap, forceState) {
+  if (current && (!sched.build || (settings.rhythm && sched.build.notes && sched.build.notes.length))) {
+    setSchedBuild(current);
+  }
+  var out = S.process(sched, clockSnap, { evolve: evolveHook });
+  if (!settings.rhythm) { emitMidi(out); }
+  if (sched.build && !settings.rhythm) { current = sched.build; }
+  if (isTriggerMode()) { maybeEndTriggerOnChange(); }
+  if (isChangesMode()) { maybeArmChanges(clockSnap); }
+  if (out && (forceState || out.chordIndex !== lastPlayIndex || out.cycle !== lastPlayCycle || out.started !== !!sched.started ||
+      (isChangesMode() && chgPlayer.index !== lastPlayIndex))) {
+    sendState();
+  }
+  return out;
+}
+
+function maybeEndTriggerOnChange() {
+  var idx, evs;
+  idx = currentChordIndex();
+  if (lastSoundIndex >= 0 && idx !== lastSoundIndex) {
+    evs = DC.rhythm.triggerChordChange(trigPlayer);
+    emitMidi({ events: evs });
+    closeOpenTriggers(nowBeats());
+  }
+  lastSoundIndex = idx;
+}
+
+function maybeArmChanges(clockSnap) {
+  var evs, pitches, vel, build;
+  if (!clockSnap) { return; }
+  if (!clockSnap.playing) {
+    if (changesArmed) { evs = DC.rhythm.changesFlush(chgPlayer); emitMidi({ events: evs }); changesArmed = false; }
+    return;
+  }
+  if (changesArmed) { return; }
+  build = soundingBuild() || current;
+  if (!build) { return; }
+  pitches = E.voicingPitches(build, 0, { lead: settings.lead });
+  vel = settings.velocity;
+  evs = DC.rhythm.changesStart(chgPlayer, pitches, vel);
+  emitMidi({ events: evs });
+  changesArmed = true;
+  changeLog.push({ beats: clockSnap.beats, index: 0 });
+  lastSoundIndex = 0;
+  sendState();
+  broadcastHarmony(clockSnap, true);
+}
+
 function tick() {
   var clockSnap = readTransport();
   if (clockSnap) { lastClockSnap = clockSnap; }
   if (isLive()) {
     if (!clockSnap) { broadcastHarmony(null, false); return; }
-    if (current && !sched.build) { S.setBuild(sched, current); }
-    var hooks = {
-      evolve: function (prev, cycle) {
-        var next = E.evolveBuild(prev, cycle, locks);
-        if (next) { current = next; }
-        return next;
-      }
-    };
-    var out = S.process(sched, clockSnap, hooks);
-    emitMidi(out);
-    if (sched.build) { current = sched.build; }
-    if (settings.rhythm && !settings.rlock) { snapshotLearn(false); }
-    if (out.chordIndex !== lastPlayIndex || out.cycle !== lastPlayCycle || out.started !== !!sched.started) {
-      sendState();
-    }
-  } else if (liveReady && settings.rhythm && !inNotification) {
-    maybePollClip(clockSnap);
+    processLiveClock(clockSnap, false);
+  } else {
+    if (isTriggerMode()) { maybeEndTriggerOnChange(); }
+    if (liveReady && settings.rhythm && !inNotification) { maybePollClip(clockSnap); }
   }
   broadcastHarmony(clockSnap, false);
 }
@@ -978,19 +1145,9 @@ function clock(playing, beats, barBeats, tempo) {
   lastClockSnap = snap;
   var out;
   if (isLive()) {
-    if (current && !sched.build) { S.setBuild(sched, current); }
-    var hooks = {
-      evolve: function (prev, cycle) {
-        var next = E.evolveBuild(prev, cycle, locks);
-        if (next) { current = next; }
-        return next;
-      }
-    };
-    out = S.process(sched, snap, hooks);
-    emitMidi(out);
-    if (sched.build) { current = sched.build; }
-    if (settings.rhythm && !settings.rlock) { snapshotLearn(false); }
-    sendState();
+    out = processLiveClock(snap, true);
+  } else if (isTriggerMode()) {
+    maybeEndTriggerOnChange();
   }
   broadcastHarmony(snap, true);
   return out;
@@ -1003,9 +1160,10 @@ function broadcastHarmony(clockSnap, force) {
   var playing = !!(clockSnap && clockSnap.playing);
   var beats = (clockSnap && typeof clockSnap.beats === 'number') ? clockSnap.beats : 0;
   var opts = { playing: playing, beats: beats, channel: settings.buschan };
-  if (isLive() && sched.started && sched.chordIndex >= 0) {
-    opts.index = sched.chordIndex;
-    opts.playing = true;
+  var idx = playIndexForState();
+  if (idx >= 0) {
+    opts.index = idx;
+    if (isLive() && (sched.started || isChangesMode() || isTriggerMode())) { opts.playing = true; }
   }
   var payload = P.fromBuild(build, opts);
   if (!payload) { return; }
@@ -1029,6 +1187,117 @@ function bus() {
 
 // ---- Live API ---------------------------------------------------------------
 
+function listFromArgs(args) {
+  var a = [], i;
+  if (typeof arrayfromargs === 'function') { return arrayfromargs(args); }
+  for (i = 0; i < args.length; i++) { a.push(args[i]); }
+  return a;
+}
+
+function passMidi(a) {
+  var args = [MIDI_OUT], i;
+  if (typeof outlet === 'undefined') { return; }
+  for (i = 0; i < a.length; i++) { args.push(a[i]); }
+  outlet.apply(null, args);
+}
+
+function isNoteStatus(st) {
+  st = st & 0xF0;
+  return st === 0x90 || st === 0x80;
+}
+
+function midiin() {
+  var a = listFromArgs(arguments);
+  handleMidiIn(a);
+}
+
+function handleMidiIn(a) {
+  var st, pitch, vel, consume;
+  if (!a || !a.length) { return; }
+  st = Number(a[0]);
+  pitch = Number(a[1]);
+  vel = (a.length > 2) ? Number(a[2]) : 0;
+  consume = isTriggerMode() && isNoteStatus(st);
+  if (!consume) { passMidi(a); }
+  if (!isNoteStatus(st) || !settings.rhythm) { return; }
+  if ((st & 0xF0) === 0x90 && vel > 0) { onRhythmNoteOn(pitch, vel); }
+  else { onRhythmNoteOff(pitch); }
+}
+
+function onRhythmNoteOn(pitch, vel) {
+  var build, idx, pitches, evs, outVel, chordCount;
+  build = soundingBuild() || current;
+  if (!build) { return; }
+  if (isTriggerMode()) {
+    idx = currentChordIndex();
+    pitches = E.voicingPitches(build, idx, { lead: settings.lead });
+    outVel = DC.rhythm.scaleVelocity(vel, settings.velocity);
+    evs = DC.rhythm.triggerOn(trigPlayer, nowMs(), pitch, outVel, pitches);
+    emitMidi({ events: evs });
+    if (!openTrigBeats[String(pitch)]) {
+      openTrigBeats[String(pitch)] = { start: nowBeats(), velocity: vel, chord: idx };
+    }
+    lastSoundIndex = idx;
+    broadcastHarmony(lastClockSnap, true);
+    return;
+  }
+  if (isChangesMode()) {
+    chordCount = (build.chords && build.chords.length) ? build.chords.length : 0;
+    if ((!lastClockSnap || !lastClockSnap.playing) && chgPlayer.index < 0) {
+      if (!DC.rhythm.passesFollow(vel, settings.follow)) { return; }
+      evs = DC.rhythm.changesStart(chgPlayer, E.voicingPitches(build, 0, { lead: settings.lead }), settings.velocity);
+      emitMidi({ events: evs });
+      changeLog.push({ beats: nowBeats(), index: 0 });
+      lastSoundIndex = 0;
+      sendState();
+      broadcastHarmony(lastClockSnap, true);
+      return;
+    }
+    idx = (chgPlayer.index < 0) ? 0 : ((chgPlayer.index + 1) % Math.max(1, chordCount));
+    evs = DC.rhythm.changesHit(chgPlayer, nowMs(), vel, settings.follow, chordCount, E.voicingPitches(build, idx, { lead: settings.lead }), settings.velocity);
+    if (evs && evs.length) {
+      emitMidi({ events: evs });
+      changeLog.push({ beats: nowBeats(), index: chgPlayer.index });
+      lastSoundIndex = chgPlayer.index;
+      sendState();
+      broadcastHarmony(lastClockSnap, true);
+    }
+  }
+}
+
+function onRhythmNoteOff(pitch) {
+  var evs, rec, end;
+  if (isTriggerMode()) {
+    evs = DC.rhythm.triggerOff(trigPlayer, nowMs(), pitch);
+    emitMidi({ events: evs });
+    rec = openTrigBeats[String(pitch)];
+    if (rec) {
+      end = nowBeats();
+      triggerLog.push({
+        start: rec.start,
+        duration: Math.max(0.0625, end - rec.start),
+        velocity: rec.velocity,
+        chord: rec.chord
+      });
+      delete openTrigBeats[String(pitch)];
+    }
+  }
+}
+
+function closeOpenTriggers(endBeats) {
+  var k, rec;
+  for (k in openTrigBeats) {
+    if (!openTrigBeats.hasOwnProperty(k)) { continue; }
+    rec = openTrigBeats[k];
+    triggerLog.push({
+      start: rec.start,
+      duration: Math.max(0.0625, endBeats - rec.start),
+      velocity: rec.velocity,
+      chord: rec.chord
+    });
+  }
+  openTrigBeats = {};
+}
 
 function midilearn(pitch, vel) {
   if (pitch instanceof Array) { vel = pitch[1]; pitch = pitch[0]; }
@@ -1052,7 +1321,7 @@ function snapshotLearn(rebuild) {
   });
   if (adoptPattern(pat) && rebuild) {
     refresh();
-    if (sched.started && sched.playing) { S.queueBuild(sched, current, 'chord'); }
+    if (sched.started && sched.playing) { queueLiveBuild(current, 'chord'); }
   }
 }
 
@@ -1079,24 +1348,41 @@ function maybePollClip(clockSnap) {
 function pullClipPattern() {
   if (!liveReady || isLive() || !settings.rhythm) { return false; }
   if (inNotification) { defer(function () { if (pullClipPattern()) { refresh(); } }); return false; }
-  if (typeof LiveAPI === 'undefined') { return adoptPattern(null); }
+  if (typeof LiveAPI === 'undefined') { return adoptClipRhythm(null, 0); }
   try {
     var clip = findRhythmClip();
-    if (!clip) { return adoptPattern(null); }
+    if (!clip) { return adoptClipRhythm(null, 0); }
     var range = clipRange(clip);
     var notes = readClipNotes(clip, range);
-    var sig = String(clip.id) + ':' + range.start + ':' + range.length + ':' + (notes ? notes.length : 0);
-    var pat = DC.rhythm.extractPattern(notes || [], {
-      gridBeats: DC.rhythm.gridBeats(settings.rgrid),
-      lengthBeats: range.length,
-      barBeats: lastClockSnap && lastClockSnap.barBeats ? lastClockSnap.barBeats : 4
-    });
+    var sig = String(clip.id) + ':' + range.start + ':' + range.length + ':' + (notes ? notes.length : 0) + ':' + settings.rmode + ':' + settings.follow;
+    var same = (sig === lastClipSig);
     lastClipSig = sig;
-    return adoptPattern(pat);
+    adoptClipRhythm(notes || [], range.length);
+    return !same;
   } catch (e) {
     post('dooblr-chords: could not read rhythm clip: ' + e + '\n');
     return false;
   }
+}
+
+function adoptClipRhythm(notes, lengthBeats) {
+  var tempo = (lastClockSnap && lastClockSnap.tempo) ? lastClockSnap.tempo : 120;
+  var window = DC.rhythm.windowBeats(tempo, 10);
+  var trigs = (notes && notes.length) ? DC.rhythm.collapseTriggers(notes, { windowBeats: window, follow: 100, tempo: tempo }) : [];
+  var chg = (notes && notes.length) ? DC.rhythm.changeSlotsFromNotes(notes, {
+    lengthBeats: lengthBeats,
+    follow: settings.follow,
+    windowBeats: window,
+    tempo: tempo,
+    chordCount: settings.length
+  }) : null;
+  var beforeT = lastTriggers ? lastTriggers.length : 0;
+  var beforeC = lastChangeSet && lastChangeSet.slots ? lastChangeSet.slots.length : 0;
+  lastTriggers = (trigs && trigs.length) ? trigs : null;
+  lastChangeSet = (chg && chg.slots && chg.slots.length) ? chg : null;
+  var afterT = lastTriggers ? lastTriggers.length : 0;
+  var afterC = lastChangeSet && lastChangeSet.slots ? lastChangeSet.slots.length : 0;
+  return afterT !== beforeT || afterC !== beforeC;
 }
 
 function clipOfSlot(track, index) {
@@ -1280,6 +1566,46 @@ function addNotes(clip, notes, lengthBeats) {
   }
   n = countNotes(clip, lengthBeats);
   return (n === notes.length || n < 0) ? method : null;
+}
+
+function slotsFromChangeLog(log, lengthBeats) {
+  var slots = [], i, start, end, evs;
+  evs = (log || []).slice();
+  evs.sort(function (a, b) { return a.beats - b.beats; });
+  if (!evs.length || !(lengthBeats > 0)) { return null; }
+  for (i = 0; i < evs.length; i++) {
+    start = evs[i].beats;
+    end = (i + 1 < evs.length) ? evs[i + 1].beats : (start + lengthBeats);
+    if (end <= start) { end = start + 0.25; }
+    slots.push({ start: start, duration: end - start, end: end, chord: evs[i].index });
+  }
+  return slots;
+}
+
+function buildForCommit() {
+  var build = soundingBuild() || current;
+  var o, copy, notes, slots, lengthBeats, R = DC.rhythm;
+  if (!build) { return null; }
+  if (!settings.rhythm) { return build; }
+  copy = shallowCopy(build);
+  o = build.settings || settings;
+  if (isTriggerMode() && triggerLog.length) {
+    closeOpenTriggers(nowBeats());
+    notes = R.triggerClipNotes(build.voicings, harmonicOf(build).slots, triggerLog, { velocity: o.velocity, lead: o.lead });
+    copy.notes = E.transposeMidiNotes(notes, o.octave);
+    return copy;
+  }
+  if (isChangesMode() && changeLog.length) {
+    lengthBeats = build.lengthBeats || 16;
+    slots = slotsFromChangeLog(changeLog, lengthBeats);
+    if (slots && slots.length) {
+      notes = R.notesForCycledSlots(build.voicings, slots, { velocity: o.velocity, humanize: o.humanize, seed: o.seed });
+      copy.notes = E.transposeMidiNotes(notes, o.octave);
+      copy.slots = slots;
+      return copy;
+    }
+  }
+  return build;
 }
 
 function writeClip(build, opts) {

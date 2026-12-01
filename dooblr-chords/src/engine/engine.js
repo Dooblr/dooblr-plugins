@@ -5,7 +5,7 @@ DC.engine = (function () {
   var T = DC.theory, C = DC.chords, G = DC.generator, V = DC.voicing, RN = DC.render;
   var A = DC.analysis, DV = DC.derive, MF = DC.midifile, L = DC.lead;
 
-  var VERSION = '0.10.0';
+  var VERSION = '0.11.0';
   var KINDS = [{ id: 'var', label: 'VAR', long: 'Variation' }, { id: 'b', label: 'B', long: 'B section' }];
   var DURATIONS = [
     { label: '1/2', beats: 2 },
@@ -19,7 +19,7 @@ DC.engine = (function () {
     register: 60, spread: 25, bass: 1, velocity: 100, humanize: 0, seed: 1, kind: 0,
     lead: 0, density: 50, notes: 3,
     playmode: 0, evolve: 0, buschan: 0, spice: 35, octave: 0,
-    rhythm: 0, follow: 100, rgrid: 0, rlearn: 1, rlock: 0
+    rhythm: 0, follow: 100, rgrid: 0, rlearn: 1, rlock: 0, rmode: 1
   };
 
   function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -70,6 +70,7 @@ DC.engine = (function () {
     o.rgrid = o.rgrid ? 1 : 0;
     o.rlearn = clamp(Math.round(o.rlearn), 0, 2);
     o.rlock = o.rlock ? 1 : 0;
+    o.rmode = o.rmode ? 1 : 0;
     return o;
   }
 
@@ -103,13 +104,33 @@ DC.engine = (function () {
     return out;
   }
 
+  // MIDI pitches of the voicing at index, unique, octave-shifted, Lead = top note.
+  function voicingPitches(build, index, opts) {
+    opts = opts || {};
+    if (!build || !build.voicings || !build.voicings.length) { return []; }
+    var n = build.voicings.length;
+    var i = Math.round(+index || 0) % n;
+    if (i < 0) { i += n; }
+    var list = build.voicings[i].notes || [];
+    var seen = {}, out = [], j, p, oct = (build.settings && build.settings.octave) ? build.settings.octave : 0;
+    var lead = (opts.lead !== undefined) ? opts.lead : (build.settings && build.settings.lead);
+    for (j = 0; j < list.length; j++) {
+      p = clampMidi(list[j].pitch + oct * 12);
+      if (!seen[p]) { seen[p] = 1; out.push(p); }
+    }
+    out.sort(function (a, b) { return a - b; });
+    if (lead && out.length) { return [out[out.length - 1]]; }
+    return out;
+  }
+
   function octaveSuffix(o) {
     if (!o || !o.octave) { return ''; }
     return ' \u00B7 ' + (o.octave > 0 ? ('+' + o.octave) : String(o.octave));
   }
 
   function rhythmSuffix(o) {
-    return (o && o.rhythm) ? ' \u00B7 COMP' : '';
+    if (!(o && o.rhythm)) { return ''; }
+    return o.rmode ? ' \u00B7 TRIG' : ' \u00B7 CHG';
   }
 
   // "C min · 4 · TRI · Col35 Chr10"  (ASCII key name; the dot is U+00B7)
@@ -196,7 +217,10 @@ DC.engine = (function () {
     for (i = 0; i < chords.length; i++) { C.applyNotes(chords[i], o.notes); }
     var vopts = { register: o.register, spread: o.spread, bass: o.bass, notes: o.notes };
     var voicings = V.voiceAll(chords, o.root, vopts);
-    var extras = { pattern: (prev && prev.compPattern) || null };
+    var extras = {
+      triggers: (prev && prev.triggers) || null,
+      changeSlots: (prev && prev.changeSlots) || null
+    };
     var notes = renderChordNotes(o, chords, voicings, beats, slots, lengthBeats, extras);
     notes = transposeMidiNotes(notes, o.octave);
     var display = [];
@@ -205,29 +229,41 @@ DC.engine = (function () {
       display.push({
         name: C.name(ch, o.root, o.mode), roman: C.roman(ch), func: ch.func, source: ch.source,
         locked: !!(locks && locks[i]), changed: !!(changed && changed[i]),
-        beats: slots ? slots[i].duration : beats
+        beats: (slots && slots[i]) ? slots[i].duration : beats
       });
     }
     var out = {
       settings: o, chords: chords, display: display, voicings: voicings, notes: notes,
       ending: prev.ending, lengthBeats: lengthBeats, clipName: prev.clipName, keyName: prev.keyName,
       derived: prev.derived, rhythm: prev.rhythm, heading: prev.heading, evolved: true, cycle: cycle,
-      slots: slots, compPattern: extras.pattern
+      slots: slots, gridSlots: (prev && prev.gridSlots) || slots,
+      gridLengthBeats: (prev && prev.gridLengthBeats) || lengthBeats,
+      triggers: extras.triggers, changeSlots: extras.changeSlots
     };
     return out;
   }
 
   function renderChordNotes(o, chords, voicings, beats, slots, lengthBeats, extras) {
-    var patterned;
+    var R = DC.rhythm, notes, cyc, i;
     extras = extras || {};
+    if (o.rhythm && o.rmode === 1 && extras.triggers && extras.triggers.length && R) {
+      notes = R.triggerClipNotes(voicings, slots, extras.triggers, { velocity: o.velocity, lead: o.lead });
+      if (notes && notes.length) { return notes; }
+    }
+    if (o.rhythm && o.rmode === 0 && extras.changeSlots && extras.changeSlots.length && R) {
+      slots = extras.changeSlots;
+      if (extras.lengthBeats > 0) { lengthBeats = extras.lengthBeats; }
+      if (o.lead) {
+        cyc = [];
+        for (i = 0; i < slots.length; i++) { cyc.push(chords[i % chords.length]); }
+        return L.notes(cyc, o, { chordBeats: beats, slots: slots, lengthBeats: lengthBeats });
+      }
+      return R.notesForCycledSlots(voicings, slots, {
+        chordBeats: beats, velocity: o.velocity, humanize: o.humanize, seed: o.seed
+      });
+    }
     if (o.lead) {
       return L.notes(chords, o, { chordBeats: beats, slots: slots, lengthBeats: lengthBeats });
-    }
-    if (o.rhythm && o.follow > 0 && extras.pattern && !extras.pattern.empty && DC.rhythm) {
-      patterned = DC.rhythm.applyComp(voicings, slots, extras.pattern, {
-        follow: o.follow, velocity: o.velocity, humanize: o.humanize, seed: o.seed
-      });
-      if (patterned && patterned.length) { return patterned; }
     }
     return RN.notes(voicings, { chordBeats: beats, velocity: o.velocity, humanize: o.humanize, seed: o.seed, slots: slots });
   }
@@ -252,7 +288,12 @@ DC.engine = (function () {
     for (i = 0; i < chords.length; i++) { C.applyNotes(chords[i], o.notes); }
     var voicings = V.voiceAll(chords, o.root, vopts);
     extras = extras || {};
-    var notes = renderChordNotes(o, chords, voicings, beats, slots, lengthBeats, extras);
+    var gridSlots = slots, gridLengthBeats = lengthBeats;
+    if (o.rhythm && o.rmode === 0 && extras.changeSlots && extras.changeSlots.length) {
+      slots = extras.changeSlots;
+      if (extras.lengthBeats > 0) { lengthBeats = extras.lengthBeats; }
+    }
+    var notes = renderChordNotes(o, chords, voicings, beats, gridSlots, gridLengthBeats, extras);
     notes = transposeMidiNotes(notes, o.octave);
     var display = [];
     for (i = 0; i < chords.length; i++) {
@@ -260,7 +301,7 @@ DC.engine = (function () {
       display.push({
         name: C.name(ch, o.root, o.mode), roman: C.roman(ch), func: ch.func, source: ch.source,
         locked: !!(locks && locks[i]), changed: !!(changed && changed[i]),
-        beats: slots ? slots[i].duration : beats
+        beats: (slots && slots[i]) ? slots[i].duration : beats
       });
     }
     var keyName = T.keyName(o.root, o.mode) + ' ' + T.MODES[o.mode].name;
@@ -268,7 +309,8 @@ DC.engine = (function () {
       settings: o, chords: chords, display: display, voicings: voicings, notes: notes,
       ending: ending, lengthBeats: lengthBeats, clipName: clipName(o), keyName: keyName,
       derived: null, rhythm: rhythm, heading: o.lead ? 'LEAD' : 'PROGRESSION',
-      slots: slots, compPattern: (extras && extras.pattern) || null
+      slots: slots, gridSlots: gridSlots, gridLengthBeats: gridLengthBeats,
+      triggers: extras.triggers || null, changeSlots: extras.changeSlots || null
     };
     if (source && source.analysis) {
       var regionText = '';
@@ -294,7 +336,7 @@ DC.engine = (function () {
     PLAYMODES: PLAYMODES, EVOLVE_LABELS: EVOLVE_LABELS, evolveEvery: evolveEvery,
     sourceFromMidi: sourceFromMidi, analyzeSource: analyzeSource, sourceDisplay: sourceDisplay,
     isMidiPath: MF.isMidiPath, baseName: MF.baseName,
-    rhythmSuffix: rhythmSuffix, rhythmLearnBars: DC.rhythm ? DC.rhythm.learnBars : function (t) { return [1, 2, 4][t] || 2; }
+    rhythmSuffix: rhythmSuffix, voicingPitches: voicingPitches, rhythmLearnBars: DC.rhythm ? DC.rhythm.learnBars : function (t) { return [1, 2, 4][t] || 2; }
   };
 })();
 

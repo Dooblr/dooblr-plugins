@@ -143,7 +143,7 @@ test('0.9.1 presentation: large jsui knobs, one-row octave, hidden live.dials ke
   assert.ok(byVn.playmode.presentation_rect[3] >= 30);
 
   const ver = boxes.find((b) => b.maxclass === 'comment' && /^v0\./.test(b.text || ''));
-  assert.ok(ver && ver.text === 'v0.10.0');
+  assert.ok(ver && ver.text === 'v0.11.0');
 
   const builtKnob = path.join(ROOT, 'device', 'dooblr-chords', 'dooblr_knob.js');
   assert.ok(fs.existsSync(builtKnob));

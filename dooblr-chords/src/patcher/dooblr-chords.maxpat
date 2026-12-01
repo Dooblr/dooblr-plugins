@@ -200,7 +200,7 @@
           "maxclass": "comment",
           "numinlets": 1,
           "numoutlets": 0,
-          "text": "v0.10.0",
+          "text": "v0.11.0",
           "fontname": "Arial",
           "fontsize": 9,
           "textcolor": [
@@ -4201,7 +4201,7 @@
                   "maxclass": "comment",
                   "numinlets": 1,
                   "numoutlets": 0,
-                  "text": "COMP",
+                  "text": "RHYTHM",
                   "fontname": "Arial",
                   "fontsize": 9,
                   "textcolor": [
@@ -4378,7 +4378,7 @@
                   "background": 0,
                   "id": "obj-143",
                   "varname": "rlearn_label",
-                  "presentation": 1,
+                  "presentation": 0,
                   "presentation_rect": [
                     192,
                     200,
@@ -4390,7 +4390,8 @@
                     500,
                     140,
                     12
-                  ]
+                  ],
+                  "hidden": 1
                 }
               },
               {
@@ -4478,7 +4479,7 @@
                     140,
                     22
                   ],
-                  "presentation": 1,
+                  "presentation": 0,
                   "presentation_rect": [
                     192,
                     212,
@@ -4489,7 +4490,8 @@
                     "1",
                     "2",
                     "4"
-                  ]
+                  ],
+                  "hidden": 1
                 }
               },
               {
@@ -4577,13 +4579,14 @@
                     80,
                     22
                   ],
-                  "presentation": 1,
+                  "presentation": 0,
                   "presentation_rect": [
                     348,
                     212,
                     80,
                     24
-                  ]
+                  ],
+                  "hidden": 1
                 }
               },
               {
@@ -4604,7 +4607,7 @@
                   "background": 0,
                   "id": "obj-146",
                   "varname": "rlock_label",
-                  "presentation": 1,
+                  "presentation": 0,
                   "presentation_rect": [
                     348,
                     200,
@@ -4616,7 +4619,8 @@
                     500,
                     80,
                     12
-                  ]
+                  ],
+                  "hidden": 1
                 }
               },
               {
@@ -7549,7 +7553,7 @@
             1
           ],
           "annotation_name": "Rhythm",
-          "annotation": "RHYTHM COMP plays the generated chords using the rhythm of the MIDI clip playing on this track (CLIP) or of incoming MIDI (LIVE). OFF is sustained chords.",
+          "annotation": "RHYTHM uses the MIDI clip on this track (or incoming MIDI in LIVE) to drive the chords. OFF is sustained bars-per-chord playback. Turn it on and pick A CHANGES or B TRIGGER.",
           "id": "obj-247",
           "patching_rect": [
             590,
@@ -7571,7 +7575,7 @@
               "parameter_type": 2,
               "parameter_enum": [
                 "OFF",
-                "COMP"
+                "ON"
               ],
               "parameter_mmin": 0,
               "parameter_mmax": 1,
@@ -7738,16 +7742,17 @@
           "presentation": 1,
           "presentation_rect": [
             590,
-            70,
+            100,
             102,
-            64
+            34
           ],
           "patching_rect": [
             590,
             200,
             102,
-            64
-          ]
+            34
+          ],
+          "hidden": 1
         }
       },
       {
@@ -8060,6 +8065,154 @@
             22
           ]
         }
+      },
+      {
+        "box": {
+          "maxclass": "live.tab",
+          "varname": "rmode",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "num_lines_patching": 2,
+          "num_lines_presentation": 2,
+          "fontname": "Arial Bold",
+          "fontsize": 8,
+          "activebgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            1
+          ],
+          "activebgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "activetextcolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "activetextoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            1
+          ],
+          "bgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            0.38
+          ],
+          "bgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            0.38
+          ],
+          "textcolor": [
+            0.902,
+            0.91,
+            0.922,
+            0.38
+          ],
+          "textoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            0.38
+          ],
+          "bordercolor": [
+            0.173,
+            0.188,
+            0.22,
+            1
+          ],
+          "focusbordercolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "annotation_name": "Rhythm Mode",
+          "annotation": "A CHANGES: clip or incoming hits decide when the chord advances, and the device still sounds the chords. B TRIGGER (default): each incoming note triggers the current chord voicing and is consumed. Scheduled playback is muted in TRIGGER.",
+          "id": "obj-259",
+          "patching_rect": [
+            590,
+            430,
+            102,
+            28
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            590,
+            70,
+            102,
+            28
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Rhythm Mode",
+              "parameter_shortname": "Rhythm Mode",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "A CHANGES",
+                "B TRIGGER"
+              ],
+              "parameter_mmin": 0,
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                1
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          }
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param rmode",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-260",
+          "patching_rect": [
+            2140,
+            660,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend midiin",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-261",
+          "patching_rect": [
+            40,
+            200,
+            110,
+            22
+          ]
+        }
       }
     ],
     "lines": [
@@ -8275,18 +8428,6 @@
           ],
           "destination": [
             "obj-38",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-60",
-            0
-          ],
-          "destination": [
-            "obj-61",
             0
           ]
         }
@@ -9206,11 +9347,59 @@
       {
         "patchline": {
           "source": [
+            "obj-245",
+            0
+          ],
+          "destination": [
+            "obj-246",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-246",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-259",
+            0
+          ],
+          "destination": [
+            "obj-260",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-260",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
             "obj-60",
             0
           ],
           "destination": [
-            "obj-245",
+            "obj-261",
             0
           ]
         }
@@ -9218,19 +9407,7 @@
       {
         "patchline": {
           "source": [
-            "obj-245",
-            0
-          ],
-          "destination": [
-            "obj-246",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-246",
+            "obj-261",
             0
           ],
           "destination": [

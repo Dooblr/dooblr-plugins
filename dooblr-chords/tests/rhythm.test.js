@@ -85,7 +85,32 @@ test('followHits: 0 is empty, 100 keeps every hit exactly, mid drops quiet hits 
   });
 });
 
-test('applyComp re-attacks the current voicing, clips at chord changes, and pairs ons with offs', () => {
+
+test('collapseTriggers merges onsets within the 10 ms window and keeps the loudest velocity', () => {
+  const w = R.windowBeats(120, 10); // 0.02 beats at 120 bpm
+  assert.ok(Math.abs(w - 0.02) < 1e-9);
+  const hits = R.collapseTriggers([
+    n(60, 0, 0.5, 80),
+    n(64, 0.01, 0.25, 110),
+    n(67, 1, 0.25, 90)
+  ], { windowBeats: w, follow: 100 });
+  assert.equal(hits.length, 2);
+  assert.equal(hits[0].start, 0);
+  assert.equal(hits[0].velocity, 110);
+  assert.equal(hits[0].count, 2);
+  assert.equal(hits[1].start, 1);
+});
+
+test('passesFollow and scaleVelocity cover the accent threshold and incoming velocity', () => {
+  assert.equal(R.passesFollow(1, 100), true);
+  assert.equal(R.passesFollow(40, 50), false); // 40/127 < 0.5
+  assert.equal(R.passesFollow(80, 50), true);
+  assert.equal(R.scaleVelocity(127, 100), 100);
+  assert.equal(R.scaleVelocity(64, 100), 50);
+  assert.equal(R.scaleVelocity(0, 100), 1);
+});
+
+test('triggerClipNotes plays the voicing at each onset, clips at the next chord, and pairs notes', () => {
   const voicings = [
     { notes: [60, 64, 67] },
     { notes: [62, 65, 69] }
@@ -94,42 +119,125 @@ test('applyComp re-attacks the current voicing, clips at chord changes, and pair
     { start: 0, duration: 4, end: 4 },
     { start: 4, duration: 4, end: 8 }
   ];
-  const pat = R.extractPattern([
-    n(48, 0, 0.25, 100),
-    n(48, 1, 0.25, 80),
-    n(48, 2, 0.25, 80),
-    n(48, 3, 0.25, 80)
-  ], { gridBeats: 0.25, lengthBeats: 4 });
-  const notes = R.applyComp(voicings, slots, pat, { follow: 100, velocity: 100 });
+  const triggers = [
+    { start: 0, duration: 0.5, velocity: 127 },
+    { start: 1, duration: 0.25, velocity: 80 },
+    { start: 3.9, duration: 1, velocity: 100 }, // must clip at 4
+    { start: 4, duration: 0.5, velocity: 127 }
+  ];
+  const notes = R.triggerClipNotes(voicings, slots, triggers, { velocity: 100 });
   assertPaired(notes, slots);
-  // 4 hits × 2 chords × 3 voices
-  assert.equal(notes.length, 24);
-  // First chord only uses first voicing
+  assert.equal(notes.length, 12); // 4 hits * 3 voices
   notes.filter((x) => x.start_time < 4).forEach((x) => assert.ok([60, 64, 67].indexOf(x.pitch) >= 0));
   notes.filter((x) => x.start_time >= 4).forEach((x) => assert.ok([62, 65, 69].indexOf(x.pitch) >= 0));
-  // A hit near the end of a chord cannot spill into the next chord
   notes.filter((x) => x.start_time >= 3 && x.start_time < 4).forEach((x) => {
     assert.ok(x.start_time + x.duration <= 4 + 1e-6);
   });
 });
 
-test('applyComp loops the pattern in phase with bars over a longer progression', () => {
-  const voicings = [{ notes: [60] }, { notes: [62] }, { notes: [64] }, { notes: [65] }];
-  const slots = [0, 1, 2, 3].map((i) => ({ start: i * 4, duration: 4, end: (i + 1) * 4 }));
-  const pat = R.extractPattern([n(48, 0, 0.5, 100), n(48, 2, 0.5, 80)], { gridBeats: 0.25, lengthBeats: 4 });
-  const notes = R.applyComp(voicings, slots, pat, { follow: 100, velocity: 110 });
-  assertPaired(notes, slots);
-  // Two hits per 4-beat bar, four bars
-  assert.equal(notes.length, 8);
-  const starts = notes.map((x) => +x.start_time);
-  assert.deepEqual(DC.plain(starts), [0, 2, 4, 6, 8, 10, 12, 14]);
+test('triggerClipNotes with Lead is monophonic (highest pitch)', () => {
+  const voicings = [{ notes: [48, 60, 67] }];
+  const slots = [{ start: 0, duration: 4, end: 4 }];
+  const notes = R.triggerClipNotes(voicings, slots, [{ start: 0, duration: 0.5, velocity: 100 }], { velocity: 100, lead: 1 });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].pitch, 67);
 });
 
-test('applyComp returns null when the pattern is empty so the caller can keep sustain', () => {
-  const voicings = [{ notes: [60, 64] }];
-  const slots = [{ start: 0, duration: 4, end: 4 }];
-  assert.equal(R.applyComp(voicings, slots, R.emptyPattern(4), { follow: 100, velocity: 100 }), null);
-  assert.equal(R.applyComp(voicings, slots, R.extractPattern([n(60, 0, 1, 100)], { lengthBeats: 4 }), { follow: 0, velocity: 100 }), null);
+function collected(player, evs, bag) {
+  (evs || []).forEach((e) => bag.push(e));
+  return bag;
+}
+
+test('realtime TRIGGER collapses simultaneous onsets and pairs every note-on with one note-off', () => {
+  const p = R.createTriggerPlayer({ windowMs: 10 });
+  const bag = [];
+  collected(p, R.triggerOn(p, 1000, 60, 100, [48, 52, 55]), bag);
+  collected(p, R.triggerOn(p, 1005, 64, 80, [48, 52, 55]), bag);
+  const ons = bag.filter((e) => e.type === 'on');
+  assert.equal(ons.length, 3, 'collapsed to one chord hit');
+  collected(p, R.triggerOff(p, 1100, 60), bag);
+  assert.equal(bag.filter((e) => e.type === 'off').length, 0, 'group still held');
+  collected(p, R.triggerOff(p, 1101, 64), bag);
+  const offs = bag.filter((e) => e.type === 'off');
+  assert.equal(offs.length, 3);
+  assert.deepEqual(DC.plain(R.triggerHeld(p)), []);
+});
+
+test('TRIGGER note-offs are paired on chord-change, flush, and a second hit after release', () => {
+  function assertBalanced(events) {
+    const nOn = events.filter((e) => e.type === 'on').length;
+    const nOff = events.filter((e) => e.type === 'off').length;
+    assert.equal(nOn, nOff, 'ons ' + nOn + ' offs ' + nOff);
+    assert.deepEqual(DC.plain(R.triggerHeld(p)), []);
+  }
+  var p = R.createTriggerPlayer({ windowMs: 10 });
+  var bag = [];
+  collected(p, R.triggerOn(p, 0, 60, 100, [48, 52]), bag);
+  collected(p, R.triggerChordChange(p), bag);
+  assertBalanced(bag);
+
+  p = R.createTriggerPlayer({ windowMs: 10 });
+  bag = [];
+  collected(p, R.triggerOn(p, 0, 60, 100, [48, 52]), bag);
+  collected(p, R.triggerFlush(p), bag);
+  assertBalanced(bag);
+
+  p = R.createTriggerPlayer({ windowMs: 10 });
+  bag = [];
+  collected(p, R.triggerOn(p, 0, 61, 100, [48]), bag);
+  collected(p, R.triggerOff(p, 50, 61), bag);
+  collected(p, R.triggerOn(p, 80, 62, 90, [50]), bag);
+  collected(p, R.triggerOff(p, 120, 62), bag);
+  assertBalanced(bag);
+});
+
+test('CHANGES change points sit on (accented) onsets, cycle by LENGTH, and fall back when empty', () => {
+  const notes = [
+    n(60, 0, 0.25, 100),
+    n(64, 0.005, 0.25, 90),
+    n(60, 2, 0.25, 40),
+    n(60, 4, 0.25, 100)
+  ];
+  const all = R.changeSlotsFromNotes(notes, { lengthBeats: 8, follow: 100, windowBeats: 0.02, chordCount: 4 });
+  assert.ok(all && all.slots);
+  assert.equal(all.slots.length, 3);
+  assert.equal(all.slots[0].start, 0);
+  assert.equal(all.slots[0].end, 2);
+  assert.equal(all.slots[1].start, 2);
+  assert.equal(all.slots[1].chord, 1);
+  assert.equal(all.slots[2].chord, 2);
+  assert.ok(Math.abs(all.slots[2].end - 8) < 1e-6);
+
+  const quietDropped = R.changeSlotsFromNotes(notes, { lengthBeats: 8, follow: 50, windowBeats: 0.02, chordCount: 4 });
+  assert.equal(quietDropped.slots.length, 2, 'FOLLOW 50 drops vel 40');
+  assert.ok(quietDropped.slots.every((s) => s.start !== 2));
+
+  assert.equal(R.changeSlotsFromNotes([], { lengthBeats: 8, follow: 100 }), null);
+  assert.equal(R.changeSlotsFromNotes(notes, { lengthBeats: 0, follow: 100 }), null);
+
+  const many = [0, 1, 2, 3, 4, 5].map((i) => n(60, i, 0.25, 100));
+  const cycled = R.changeSlotsFromNotes(many, { lengthBeats: 8, follow: 100, windowBeats: 0.02, chordCount: 4 });
+  assert.equal(cycled.slots.length, 6);
+  assert.equal(cycled.slots[4].chord, 0);
+  assert.equal(cycled.slots[5].chord, 1);
+});
+
+test('CHANGES realtime advances on accepted hits and flushes with paired offs', () => {
+  const p = R.createChangesPlayer();
+  const bag = [];
+  collected(p, R.changesStart(p, [60, 64], 100), bag);
+  assert.equal(p.index, 0);
+  collected(p, R.changesHit(p, 20, 40, 50, 3, [62, 65], 100), bag); // rejected by threshold
+  assert.equal(p.index, 0);
+  collected(p, R.changesHit(p, 21, 100, 50, 3, [62, 65], 100), bag);
+  assert.equal(p.index, 1);
+  collected(p, R.changesHit(p, 25, 100, 50, 3, [62, 65], 100), bag); // within 10ms, ignored
+  assert.equal(p.index, 1);
+  collected(p, R.changesFlush(p), bag);
+  const nOn = bag.filter((e) => e.type === 'on').length;
+  const nOff = bag.filter((e) => e.type === 'off').length;
+  assert.equal(nOn, nOff);
+  assert.equal(p.index, -1);
 });
 
 test('LIVE learn buffer is a rolling window and rlock freezes it', () => {
@@ -156,28 +264,62 @@ test('LIVE learn buffer is a rolling window and rlock freezes it', () => {
   assert.ok(!snap2.notes.some((x) => x.pitch === 72));
 });
 
-test('engine build with COMP writes comped notes and · COMP in the clip name; follow 0 is sustain', () => {
-  const pat = R.extractPattern([n(48, 0, 0.25, 100), n(48, 1, 0.25, 80), n(48, 2, 0.25, 80), n(48, 3, 0.25, 80)], { lengthBeats: 4, gridBeats: 0.25 });
-  const settings = { root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, follow: 100, seed: 1 };
-  const comped = E.build(settings, [], null, { pattern: pat });
-  assert.ok(/COMP/.test(comped.clipName));
-  assertPaired(comped.notes, comped.slots);
-  // Sustain would be 1 hit × 4 chords × ~3 notes; comp has 4 hits per bar
+test('engine TRIGGER writes triggered hits and · TRIG in the clip name; default rmode is TRIGGER', () => {
+  const triggers = [
+    { start: 0, duration: 0.25, velocity: 127 },
+    { start: 1, duration: 0.25, velocity: 80 },
+    { start: 5, duration: 0.5, velocity: 100 }
+  ];
+  const settings = { root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, rmode: 1, velocity: 100, seed: 1 };
+  const trig = E.build(settings, [], null, { triggers });
+  assert.ok(/TRIG/.test(trig.clipName));
+  assert.ok(!/COMP/.test(trig.clipName));
+  assertPaired(trig.notes, trig.gridSlots || trig.slots);
   const sustain = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 0, seed: 1 }, []);
-  assert.ok(!/COMP/.test(sustain.clipName));
-  assert.ok(comped.notes.length > sustain.notes.length);
-  const off = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, follow: 0, seed: 1 }, [], null, { pattern: pat });
-  assert.ok(/COMP/.test(off.clipName), 'name still says COMP when the mode is on');
-  assert.equal(off.notes.length, sustain.notes.length);
+  assert.ok(!/TRIG/.test(sustain.clipName));
+  assert.ok(!/CHG/.test(sustain.clipName));
+  assert.ok(trig.notes.length < sustain.notes.length);
+  const def = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, seed: 1 }, []);
+  assert.equal(def.settings.rmode, 1);
+  assert.ok(/TRIG/.test(def.clipName));
 });
 
-test('engine defaults add rhythm OFF and follow 100 without renaming existing params', () => {
+test('engine CHANGES places slots on clip onsets, cycles when hits exceed LENGTH, falls back to bars per chord', () => {
+  const change = R.changeSlotsFromNotes([
+    n(48, 0, 0.25, 100),
+    n(48, 1, 0.25, 90),
+    n(48, 2, 0.25, 80),
+    n(48, 3, 0.25, 70),
+    n(48, 4, 0.25, 100),
+    n(48, 5, 0.25, 90)
+  ], { lengthBeats: 8, follow: 100, windowBeats: 0.02, chordCount: 4 });
+  const built = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, rmode: 0, follow: 100, seed: 1 }, [], null, {
+    changeSlots: change.slots, lengthBeats: 8
+  });
+  assert.ok(/CHG/.test(built.clipName));
+  assert.equal(built.slots.length, 6);
+  assert.equal(built.chords.length, 4);
+  assertPaired(built.notes, built.slots);
+  // Six change points over an 8-beat clip, cycling 4 chords
+  const starts = [...new Set(built.notes.map((x) => +x.start_time))].sort((a, b) => a - b);
+  assert.deepEqual(DC.plain(starts), [0, 1, 2, 3, 4, 5]);
+
+  const fallback = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 1, rmode: 0, seed: 1 }, []);
+  const sustain = E.build({ root: 9, mode: 1, length: 4, duration: 1, rhythm: 0, seed: 1 }, []);
+  assert.equal(fallback.notes.length, sustain.notes.length);
+  assert.equal(fallback.slots.length, 4);
+});
+
+test('engine defaults add rhythm OFF, rmode TRIGGER, and follow 100 without renaming existing params', () => {
   const o = E.normalize({});
   assert.equal(o.rhythm, 0);
+  assert.equal(o.rmode, 1);
   assert.equal(o.follow, 100);
   assert.equal(o.rgrid, 0);
   assert.equal(R.learnBars(o.rlearn), 2);
   assert.equal(o.rlock, 0);
   assert.equal(o.octave, 0);
   assert.equal(o.spice, 35);
+  assert.equal(E.DEFAULTS.rmode, 1);
+  assert.equal(E.VERSION, '0.11.0');
 });
