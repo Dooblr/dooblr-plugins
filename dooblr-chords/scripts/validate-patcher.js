@@ -15,7 +15,7 @@ const SRC = path.join(ROOT, 'src', 'patcher', 'dooblr-chords.maxpat');
 const BUILT = path.join(ROOT, 'device', 'dooblr-chords', 'dooblr-chords.amxd');
 const DEVICE_HEIGHT = 169;
 const ADVANCED_WIDTH = 560;
-const ADVANCED_HEIGHT = 300;
+const ADVANCED_HEIGHT = 340;
 
 const IO = {
   'live.dial': [1, 2], 'live.numbox': [1, 2], 'live.menu': [1, 3], 'live.tab': [1, 3], 'live.text': [1, 2], 'live.drop': [1, 2],

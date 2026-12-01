@@ -41,7 +41,8 @@ var S = DC.scheduler;
 
 var PARAM_NAMES = ['root', 'mode', 'length', 'duration', 'color', 'chromatic',
   'register', 'spread', 'bass', 'velocity', 'humanize', 'seed', 'kind', 'lead', 'density', 'notes',
-  'playmode', 'evolve', 'buschan', 'spice', 'octave'];
+  'playmode', 'evolve', 'buschan', 'spice', 'octave',
+  'rhythm', 'follow', 'rgrid', 'rlearn', 'rlock'];
 
 var settings = E.normalize(E.DEFAULTS);
 var locks = [];
@@ -67,11 +68,16 @@ var BUTTON_HINTS = {
   lead: 'LEAD writes a monophonic melody over the chord progression instead of the chords themselves. The same seed, key, length and locks shape the line.',
   spice: 'Spice is a macro for how adventurous the progression is. It sets Color and Chromatic together along a fixed curve. The individual Color and Chromatic knobs stay in the Advanced window.',
   octave: 'Octave transposes the generated progression by whole octaves (-2 to +2) in CLIP (written clips) and LIVE (realtime) modes. In LIVE the change applies at the next chord, so every note-on still gets exactly one matching note-off. Pitch classes are unchanged, so receivers keep snapping correctly.',
-  notes: 'Notes sets the chord type: a triad (3 notes), 7th (4), 9th (5) or 11th (6). Color and Spice still colour the tones — alterations, borrowed chords and substitutions — but they do not change how many notes each chord has. When Bass is on, the bass is one of those notes: it takes the root out of the upper voicing, so a triad still has three sounding voices. A slash bass is also one of the N.'
+  notes: 'Notes sets the chord type: a triad (3 notes), 7th (4), 9th (5) or 11th (6). Color and Spice still colour the tones — alterations, borrowed chords and substitutions — but they do not change how many notes each chord has. When Bass is on, the bass is one of those notes: it takes the root out of the upper voicing, so a triad still has three sounding voices. A slash bass is also one of the N.',
+  rhythm: 'RHYTHM COMP plays the generated chords using the rhythm of the MIDI clip playing on this track (CLIP mode) or of incoming MIDI (LIVE mode). OFF is the usual sustained chords. With no clip or nothing learned, COMP behaves like OFF.',
+  follow: 'FOLLOW blends Comp toward the source rhythm: 0 keeps sustained chords, 100 copies the pattern exactly, and values in between keep the more accented hits and lengthen them toward the next hit.',
+  rgrid: 'Comp grid: onsets snap to 1/16 or 1/32 notes.',
+  rlearn: 'In LIVE mode, Comp learns incoming MIDI over the last 1, 2 or 4 bars.',
+  rlock: 'LOCK freezes the learned Comp pattern so new incoming MIDI does not change it.'
 };
 
 // The compact source chip on the main view (hidden when no source is loaded).
-var BADGE_RECT = [590, 36, 102, 22];
+var BADGE_RECT = [590, 136, 102, 29];
 var badgeOn = false;
 
 // Spice macro: never apply Spice -> Color/Chromatic, and never setControl
@@ -101,10 +107,17 @@ var MIDI_OUT = 2;
 var BUS_OUT = 3;
 var lastHarmonyId = '';
 var lastHarmonyAt = 0;
+var lastClockSnap = null;
+var compPattern = null;
+var lastPatternId = 'empty';
+var learnBuf = DC.rhythm.createLearn({ bars: 2, barBeats: 4 });
+var lastClipPollAt = 0;
+var lastClipSig = '';
+var clipPollTicks = 0;
 var BOUNDARY_PARAMS = {
   root: 1, mode: 1, length: 1, duration: 1, color: 1, chromatic: 1, spice: 1, notes: 1,
   register: 1, spread: 1, bass: 1, velocity: 1, humanize: 1, density: 1, lead: 1,
-  kind: 1, seed: 1, octave: 1
+  kind: 1, seed: 1, octave: 1, rhythm: 1, follow: 1, rgrid: 1
 };
 
 function isLive() { return !!settings.playmode; }
@@ -208,7 +221,7 @@ function param(name, value) {
   if (name === 'octave') { value = E.octaveFromTab(value); }
   settings[name] = value;
   settings = E.normalize(settings);
-  if (name === 'spice' || name === 'length') {
+  if (name === 'spice' || name === 'length' || name === 'follow') {
     syncKnob(name, settings[name]);
     // Keep the hidden live.dial in lockstep (automation / MIDI mapping).
     // Do not message the live.* object until postInit — Set restore may still
@@ -221,6 +234,16 @@ function param(name, value) {
     }
   }
   if (name === 'kind' && settings.kind !== before && source) { locks = []; }
+  if (name === 'rlearn' || name === 'rgrid') {
+    DC.rhythm.setLearnWindow(learnBuf, DC.rhythm.learnBars(settings.rlearn), lastClockSnap ? lastClockSnap.barBeats : 4);
+    if (name === 'rgrid' && !settings.rlock) { reextractPattern(); }
+  }
+  if (name === 'rlock') {
+    learnBuf.locked = !!settings.rlock;
+  }
+  if (name === 'rhythm' && settings.rhythm && !isLive() && liveReady) {
+    defer(pullClipPattern);
+  }
   if (name === 'playmode') {
     applyPlayMode(before);
     refresh();
@@ -261,6 +284,7 @@ function generate() {
   if (!guard()) { return; }
   locks = [];
   pickNewSeed();
+  if (!isLive()) { pullClipPattern(); }
   refresh();
   if (isLive()) {
     S.queueBuild(sched, current, 'bar');
@@ -296,7 +320,8 @@ function write() {
     sendState();
     return;
   }
-  if (!current) { refresh(); }
+  pullClipPattern();
+  refresh();
   writeClip();
 }
 
@@ -549,16 +574,23 @@ function setStatus(level, text) {
   statusText = text;
 }
 
+function activePattern() {
+  if (!settings.rhythm || settings.follow <= 0) { return null; }
+  if (compPattern && !compPattern.empty) { return compPattern; }
+  return null;
+}
+
 function refresh() {
+  var extras = { pattern: activePattern() };
   if (!source) {
     trimLocks(settings.length);
-    current = E.build(settings, locks);
+    current = E.build(settings, locks, null, extras);
   } else {
     // Keep the B-section rhythm plan while chords are locked so the lock
     // positions stay meaningful.
     var keep = (current && current.derived && lockCount() > 0) ? { rhythm: current.rhythm } : null;
     try {
-      current = E.build(settings, locks, { analysis: source, keep: keep });
+      current = E.build(settings, locks, { analysis: source, keep: keep }, extras);
     } catch (e) {
       post('dooblr-chords: ' + errText(e) + '\n');
       setStatus('warn', 'Could not derive from the source: ' + errText(e) + ' Press CLEAR to go back.');
@@ -599,6 +631,7 @@ function setControl(varname, value) {
 function knobName(param) {
   if (param === 'spice') { return 'spice_knob'; }
   if (param === 'length') { return 'length_knob'; }
+  if (param === 'follow') { return 'follow_knob'; }
   return null;
 }
 
@@ -613,7 +646,8 @@ function syncKnob(param, value) {
 
 function syncUiClones() {
   var names = ['color', 'chromatic', 'notes', 'duration', 'seed', 'register',
-    'spread', 'velocity', 'humanize', 'density', 'bass', 'evolve', 'buschan', 'kind'];
+    'spread', 'velocity', 'humanize', 'density', 'bass', 'evolve', 'buschan', 'kind',
+    'rgrid', 'rlearn', 'rlock'];
   var i, name, obj;
   for (i = 0; i < names.length; i++) {
     name = names[i];
@@ -624,6 +658,13 @@ function syncUiClones() {
   // jsui knobs are not Live parameters, so they are safe to set during/after init.
   syncKnob('spice', settings.spice);
   syncKnob('length', settings.length);
+  syncKnob('follow', settings.follow);
+  try {
+    var g = getObj('ui_rgrid');
+    if (g) { g.message('enum', '1/16', '1/32'); }
+    var l = getObj('ui_rlearn');
+    if (l) { l.message('enum', '1', '2', '4'); }
+  } catch (eEnum) {}
 }
 
 function clearDrop() {
@@ -902,6 +943,7 @@ function emitMidi(out) {
 
 function tick() {
   var clockSnap = readTransport();
+  if (clockSnap) { lastClockSnap = clockSnap; }
   if (isLive()) {
     if (!clockSnap) { broadcastHarmony(null, false); return; }
     if (current && !sched.build) { S.setBuild(sched, current); }
@@ -915,9 +957,12 @@ function tick() {
     var out = S.process(sched, clockSnap, hooks);
     emitMidi(out);
     if (sched.build) { current = sched.build; }
+    if (settings.rhythm && !settings.rlock) { snapshotLearn(false); }
     if (out.chordIndex !== lastPlayIndex || out.cycle !== lastPlayCycle || out.started !== !!sched.started) {
       sendState();
     }
+  } else if (liveReady && settings.rhythm && !inNotification) {
+    maybePollClip(clockSnap);
   }
   broadcastHarmony(clockSnap, false);
 }
@@ -930,6 +975,7 @@ function clock(playing, beats, barBeats, tempo) {
     barBeats: barBeats > 0 ? barBeats : 4,
     tempo: tempo > 0 ? tempo : 120
   };
+  lastClockSnap = snap;
   var out;
   if (isLive()) {
     if (current && !sched.build) { S.setBuild(sched, current); }
@@ -943,6 +989,7 @@ function clock(playing, beats, barBeats, tempo) {
     out = S.process(sched, snap, hooks);
     emitMidi(out);
     if (sched.build) { current = sched.build; }
+    if (settings.rhythm && !settings.rlock) { snapshotLearn(false); }
     sendState();
   }
   broadcastHarmony(snap, true);
@@ -981,6 +1028,170 @@ function bus() {
 }
 
 // ---- Live API ---------------------------------------------------------------
+
+
+function midilearn(pitch, vel) {
+  if (pitch instanceof Array) { vel = pitch[1]; pitch = pitch[0]; }
+  if (!liveReady || !isLive() || !settings.rhythm || settings.rlock) { return; }
+  var beats = lastClockSnap && typeof lastClockSnap.beats === 'number' ? lastClockSnap.beats : 0;
+  if (!lastClockSnap || !lastClockSnap.playing) { return; }
+  DC.rhythm.setLearnWindow(learnBuf, DC.rhythm.learnBars(settings.rlearn), lastClockSnap.barBeats || 4);
+  DC.rhythm.learnNote(learnBuf, pitch, vel, beats);
+  if (!(vel > 0)) { snapshotLearn(true); }
+}
+
+function snapshotLearn(rebuild) {
+  if (!isLive() || !settings.rhythm || settings.rlock) { return; }
+  if (!lastClockSnap) { return; }
+  DC.rhythm.setLearnWindow(learnBuf, DC.rhythm.learnBars(settings.rlearn), lastClockSnap.barBeats || 4);
+  var snap = DC.rhythm.learnSnapshot(learnBuf, lastClockSnap.beats);
+  var pat = DC.rhythm.extractPattern(snap.notes, {
+    gridBeats: DC.rhythm.gridBeats(settings.rgrid),
+    lengthBeats: snap.lengthBeats,
+    barBeats: lastClockSnap.barBeats || 4
+  });
+  if (adoptPattern(pat) && rebuild) {
+    refresh();
+    if (sched.started && sched.playing) { S.queueBuild(sched, current, 'chord'); }
+  }
+}
+
+function reextractPattern() {
+  if (isLive()) { snapshotLearn(true); }
+  else if (liveReady) { pullClipPattern(); refresh(); }
+}
+
+function adoptPattern(pat) {
+  var id = DC.rhythm.patternId(pat);
+  if (id === lastPatternId) { return false; }
+  compPattern = (pat && !pat.empty) ? pat : null;
+  lastPatternId = id;
+  return true;
+}
+
+function maybePollClip(clockSnap) {
+  clipPollTicks += 1;
+  if (clipPollTicks < 50) { return; } // ~500 ms at a 10 ms tick
+  clipPollTicks = 0;
+  if (pullClipPattern()) { refresh(); }
+}
+
+function pullClipPattern() {
+  if (!liveReady || isLive() || !settings.rhythm) { return false; }
+  if (inNotification) { defer(function () { if (pullClipPattern()) { refresh(); } }); return false; }
+  if (typeof LiveAPI === 'undefined') { return adoptPattern(null); }
+  try {
+    var clip = findRhythmClip();
+    if (!clip) { return adoptPattern(null); }
+    var range = clipRange(clip);
+    var notes = readClipNotes(clip, range);
+    var sig = String(clip.id) + ':' + range.start + ':' + range.length + ':' + (notes ? notes.length : 0);
+    var pat = DC.rhythm.extractPattern(notes || [], {
+      gridBeats: DC.rhythm.gridBeats(settings.rgrid),
+      lengthBeats: range.length,
+      barBeats: lastClockSnap && lastClockSnap.barBeats ? lastClockSnap.barBeats : 4
+    });
+    lastClipSig = sig;
+    return adoptPattern(pat);
+  } catch (e) {
+    post('dooblr-chords: could not read rhythm clip: ' + e + '\n');
+    return false;
+  }
+}
+
+function clipOfSlot(track, index) {
+  if (!(index >= 0)) { return null; }
+  var slot = new LiveAPI(track.unquotedpath + ' clip_slots ' + index);
+  if (!slot || Number(slot.id) === 0) { return null; }
+  if (Number(firstValue(slot.get('has_clip'))) !== 1) { return null; }
+  var clip = new LiveAPI(slot.unquotedpath + ' clip');
+  if (!clip || Number(clip.id) === 0) { return null; }
+  if (Number(firstValue(clip.get('is_midi_clip'))) !== 1) { return null; }
+  return clip;
+}
+
+function findRhythmClip() {
+  var track = findTrack();
+  if (!track) { return null; }
+  var clip = clipOfSlot(track, Number(firstValue(track.get('playing_slot_index'))));
+  if (clip) { return clip; }
+  clip = clipOfSlot(track, Number(firstValue(track.get('fired_slot_index'))));
+  if (clip) { return clip; }
+  try {
+    var slot = new LiveAPI('live_set view highlighted_clip_slot');
+    if (slot && Number(slot.id) !== 0 && Number(firstValue(slot.get('has_clip'))) === 1) {
+      var parent = new LiveAPI(slot.unquotedpath + ' canonical_parent');
+      if (parent && Number(parent.id) === Number(track.id)) {
+        clip = new LiveAPI(slot.unquotedpath + ' clip');
+        if (clip && Number(clip.id) !== 0 && Number(firstValue(clip.get('is_midi_clip'))) === 1) { return clip; }
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function readClipNotes(clip, range) {
+  var raw, notes;
+  try {
+    raw = clip.call('get_notes_extended', 0, 128, range.start, range.length);
+    notes = parseNotesExtended(raw, range);
+    if (notes) { return notes; }
+  } catch (e) {}
+  try {
+    raw = clip.call('get_notes', range.start, 0, range.length, 128);
+    notes = parseNotesLegacy(raw, range);
+    if (notes) { return notes; }
+  } catch (e2) {}
+  return [];
+}
+
+function parseNotesExtended(raw, range) {
+  if (raw instanceof Array) { raw = raw.join(' '); }
+  var parsed = JSON.parse(String(raw));
+  var src = (parsed && parsed.notes) ? parsed.notes : [];
+  var out = [], i, n, st;
+  for (i = 0; i < src.length; i++) {
+    n = src[i];
+    st = Number(n.start_time) - range.start;
+    if (st < -1e-6 || st >= range.length) { continue; }
+    out.push({
+      pitch: n.pitch, start_time: Math.max(0, st), duration: Number(n.duration),
+      velocity: n.velocity, mute: n.mute
+    });
+  }
+  return out;
+}
+
+function flattenAtoms(raw) {
+  var out = [], i;
+  if (raw == null) { return out; }
+  if (typeof raw === 'string') { return String(raw).split(/\s+/); }
+  if (!(raw instanceof Array)) { return [raw]; }
+  for (i = 0; i < raw.length; i++) {
+    if (raw[i] instanceof Array) { out = out.concat(flattenAtoms(raw[i])); }
+    else { out.push(raw[i]); }
+  }
+  return out;
+}
+
+function parseNotesLegacy(raw, range) {
+  var atoms = flattenAtoms(raw), out = [], i, tok, pitch, start, dur, vel, muted, st;
+  for (i = 0; i < atoms.length; i++) {
+    tok = String(atoms[i]);
+    if (tok === 'note') {
+      pitch = Number(atoms[i + 1]);
+      start = Number(atoms[i + 2]);
+      dur = Number(atoms[i + 3]);
+      vel = Number(atoms[i + 4]);
+      muted = Number(atoms[i + 5]);
+      i += 5;
+      st = start - range.start;
+      if (st < -1e-6 || st >= range.length) { continue; }
+      out.push({ pitch: pitch, start_time: Math.max(0, st), duration: dur, velocity: vel, mute: muted ? 1 : 0 });
+    }
+  }
+  return out;
+}
 
 // The clip in the Detail View, else the clip in the highlighted slot.
 function findSourceClip() {

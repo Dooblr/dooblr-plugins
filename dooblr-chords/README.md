@@ -5,7 +5,7 @@ functional chord progressions and writes each one as a new MIDI clip into the
 next empty Session View clip slot on its own track, so variations pile up
 down the track.
 
-Version 0.9.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
+Version 0.10.0. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
 (Apple Silicon). The device uses only the classic `js`/`jsui` objects (ES5) and
 `live.*` controls.
 
@@ -15,6 +15,14 @@ Version 0.9.1. Built for Live 11.3.43 with its bundled Max 8.5.8 on macOS
   Lydian, Mixolydian and Harmonic Minor.
 * **Length** of 2 to 16 chords (default 4). **Bars per Chord** of ½, 1 or 2
   (default 1).
+* **Comp rhythm** (RHYTHM OFF|COMP on the main view) plays the generated chords
+  using the rhythm of the MIDI clip that is playing (or selected) on this
+  track in CLIP mode, or of incoming MIDI in LIVE mode. FOLLOW (0–100,
+  default 100) blends from the usual sustained chords to an exact copy of
+  the pattern. Grid (1/16 or 1/32), Learn length (1 / 2 / 4 bars, LIVE) and
+  Lock live in the Advanced window. With no clip or nothing learned, COMP
+  behaves like OFF. Written clips and TO CLIP include the comped notes, and
+  the clip name gains “· COMP” when the mode is on.
 * **Octave** (-2 to +2, default 0) on the main view transposes every generated
   MIDI note by whole octaves, in both CLIP (written Session clips) and LIVE
   (realtime) modes. Notes are clamped to MIDI 0–127. In LIVE the change
@@ -143,8 +151,9 @@ large knobs — **SPICE** (how adventurous) and **LENGTH** (how many chords) —
 plus a compact Key / Mode selector (kept on the main view because changing
 key is a primary musical choice) and the chord blocks with the playhead.
 The knobs are custom `jsui` drawings about 90 px across; the saved,
-automatable Spice and Length parameters remain the original `live.dial`
-objects, hidden in presentation. **ADVANCED** opens a real floating Max
+automatable Spice, Length and Follow parameters remain hidden `live.dial`
+objects. A RHYTHM tab (OFF|COMP) and a smaller FOLLOW knob sit in the
+right-hand column. **ADVANCED** opens a real floating Max
 window (`p advanced`) for everything else, including Source. live.*
 parameters in that window remain device parameters: they are saved with the
 Set and can be automated.
@@ -388,6 +397,19 @@ the files in `device/`, because they are generated.
 * `set` on the `srcinfo` comment and on the Root, Mode and Length controls
   (changes them without output; the js updates its own settings), and
   `active 0` dimming the `live.tab` VAR/B.
+* The 0.10.0 Comp rhythm mode: CLIP reads this track's playing (else
+  fired/selected) MIDI clip via LiveAPI `get_notes_extended`, with a
+  `get_notes` fallback, only after init, deferred, and never inside a
+  notification callback. LIVE learns incoming MIDI (tapped with `midiparse`
+  while passthrough is unchanged) over a rolling 1 / 2 / 4-bar buffer.
+  Onsets snap to a 1/16 or 1/32 grid, simultaneous notes collapse to one
+  hit, and FOLLOW blends accent and length. Chord changes still happen at
+  Bars per Chord; a hit cannot overlap the next chord, and every note-on
+  has one note-off. Comp is applied when the engine builds `notes`, so
+  Generate, Write and TO CLIP all write the comped pattern. Lead lines
+  keep their own rhythm. Live 11's clip note API does not always expose
+  every loop iteration or muted-clip state the same way; an empty or
+  unreadable clip is treated as RHYTHM OFF.
 * The 0.9.1 main view (device width 700, height 169): Spice and Length are
   drawn by `dooblr_knob.js` (`jsui`) at ~90 px diameter, because a
   `live.dial` in Live 11.3.43 / Max 8.5.8 does not scale its graphic with

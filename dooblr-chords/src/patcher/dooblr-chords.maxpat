@@ -45,7 +45,7 @@
     "enablehscroll": 1,
     "enablevscroll": 1,
     "devicewidth": 700,
-    "description": "Chord progression generator with CLIP and LIVE modes, an Octave switch, large Spice/Length knobs, and a harmony bus for dooblr-chord-receiver.",
+    "description": "Chord progression generator with CLIP and LIVE modes, an Octave switch, Comp rhythm, large Spice/Length knobs, and a harmony bus for dooblr-chord-receiver.",
     "digest": "",
     "tags": "",
     "style": "",
@@ -200,7 +200,7 @@
           "maxclass": "comment",
           "numinlets": 1,
           "numoutlets": 0,
-          "text": "v0.9.1",
+          "text": "v0.10.0",
           "fontname": "Arial",
           "fontsize": 9,
           "textcolor": [
@@ -869,7 +869,7 @@
           "presentation_rect": [
             174,
             136,
-            518,
+            408,
             29
           ],
           "varname": "blocks"
@@ -1284,16 +1284,16 @@
           "id": "obj-77",
           "patching_rect": [
             590,
-            16,
+            136,
             102,
-            22
+            29
           ],
           "presentation": 1,
           "presentation_rect": [
             590,
-            36,
+            136,
             102,
-            22
+            29
           ],
           "varname": "srcbadge"
         }
@@ -1917,7 +1917,7 @@
               200,
               120,
               760,
-              420
+              460
             ],
             "openinpresentation": 1,
             "default_fontname": "Arial",
@@ -2921,7 +2921,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     12,
-                    204,
+                    244,
                     200,
                     14
                   ],
@@ -2978,7 +2978,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     12,
-                    220,
+                    260,
                     248,
                     52
                   ]
@@ -3072,7 +3072,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     272,
-                    220,
+                    260,
                     100,
                     24
                   ]
@@ -3166,7 +3166,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     380,
-                    220,
+                    260,
                     64,
                     24
                   ]
@@ -3260,7 +3260,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     272,
-                    248,
+                    288,
                     172,
                     24
                   ]
@@ -3292,7 +3292,7 @@
                   "presentation": 1,
                   "presentation_rect": [
                     12,
-                    276,
+                    316,
                     536,
                     18
                   ],
@@ -4195,6 +4195,483 @@
                   ],
                   "id": "obj-137"
                 }
+              },
+              {
+                "box": {
+                  "maxclass": "comment",
+                  "numinlets": 1,
+                  "numoutlets": 0,
+                  "text": "COMP",
+                  "fontname": "Arial",
+                  "fontsize": 9,
+                  "textcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    1
+                  ],
+                  "ignoreclick": 1,
+                  "background": 0,
+                  "id": "obj-140",
+                  "varname": "comp_row_label",
+                  "presentation": 1,
+                  "presentation_rect": [
+                    12,
+                    200,
+                    48,
+                    12
+                  ],
+                  "patching_rect": [
+                    12,
+                    500,
+                    48,
+                    12
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "comment",
+                  "numinlets": 1,
+                  "numoutlets": 0,
+                  "text": "Grid",
+                  "fontname": "Arial",
+                  "fontsize": 9,
+                  "textcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    1
+                  ],
+                  "ignoreclick": 1,
+                  "background": 0,
+                  "id": "obj-141",
+                  "varname": "rgrid_label",
+                  "presentation": 1,
+                  "presentation_rect": [
+                    60,
+                    200,
+                    100,
+                    12
+                  ],
+                  "patching_rect": [
+                    60,
+                    500,
+                    100,
+                    12
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "live.tab",
+                  "varname": "ui_rgrid",
+                  "numinlets": 1,
+                  "numoutlets": 3,
+                  "outlettype": [
+                    "",
+                    "",
+                    "float"
+                  ],
+                  "parameter_enable": 0,
+                  "num_lines_patching": 1,
+                  "num_lines_presentation": 1,
+                  "fontname": "Arial",
+                  "fontsize": 10,
+                  "activebgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    1
+                  ],
+                  "activebgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "activetextcolor": [
+                    0.902,
+                    0.91,
+                    0.922,
+                    1
+                  ],
+                  "activetextoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    1
+                  ],
+                  "bgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    0.38
+                  ],
+                  "bgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    0.38
+                  ],
+                  "textcolor": [
+                    0.902,
+                    0.91,
+                    0.922,
+                    0.38
+                  ],
+                  "textoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    0.38
+                  ],
+                  "bordercolor": [
+                    0.173,
+                    0.188,
+                    0.22,
+                    1
+                  ],
+                  "focusbordercolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "annotation_name": "Comp Grid",
+                  "annotation": "Comp Grid",
+                  "id": "obj-142",
+                  "patching_rect": [
+                    60,
+                    520,
+                    120,
+                    22
+                  ],
+                  "presentation": 1,
+                  "presentation_rect": [
+                    60,
+                    212,
+                    120,
+                    24
+                  ],
+                  "parameter_enum": [
+                    "1/16",
+                    "1/32"
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "comment",
+                  "numinlets": 1,
+                  "numoutlets": 0,
+                  "text": "Learn (bars)",
+                  "fontname": "Arial",
+                  "fontsize": 9,
+                  "textcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    1
+                  ],
+                  "ignoreclick": 1,
+                  "background": 0,
+                  "id": "obj-143",
+                  "varname": "rlearn_label",
+                  "presentation": 1,
+                  "presentation_rect": [
+                    192,
+                    200,
+                    140,
+                    12
+                  ],
+                  "patching_rect": [
+                    192,
+                    500,
+                    140,
+                    12
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "live.tab",
+                  "varname": "ui_rlearn",
+                  "numinlets": 1,
+                  "numoutlets": 3,
+                  "outlettype": [
+                    "",
+                    "",
+                    "float"
+                  ],
+                  "parameter_enable": 0,
+                  "num_lines_patching": 1,
+                  "num_lines_presentation": 1,
+                  "fontname": "Arial",
+                  "fontsize": 10,
+                  "activebgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    1
+                  ],
+                  "activebgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "activetextcolor": [
+                    0.902,
+                    0.91,
+                    0.922,
+                    1
+                  ],
+                  "activetextoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    1
+                  ],
+                  "bgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    0.38
+                  ],
+                  "bgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    0.38
+                  ],
+                  "textcolor": [
+                    0.902,
+                    0.91,
+                    0.922,
+                    0.38
+                  ],
+                  "textoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    0.38
+                  ],
+                  "bordercolor": [
+                    0.173,
+                    0.188,
+                    0.22,
+                    1
+                  ],
+                  "focusbordercolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "annotation_name": "Comp Learn",
+                  "annotation": "Comp Learn",
+                  "id": "obj-144",
+                  "patching_rect": [
+                    192,
+                    520,
+                    140,
+                    22
+                  ],
+                  "presentation": 1,
+                  "presentation_rect": [
+                    192,
+                    212,
+                    140,
+                    24
+                  ],
+                  "parameter_enum": [
+                    "1",
+                    "2",
+                    "4"
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "live.text",
+                  "varname": "ui_rlock",
+                  "numinlets": 1,
+                  "numoutlets": 2,
+                  "outlettype": [
+                    "",
+                    ""
+                  ],
+                  "parameter_enable": 0,
+                  "mode": 1,
+                  "text": "Lock",
+                  "texton": "Locked",
+                  "fontname": "Arial",
+                  "fontsize": 10,
+                  "activebgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    1
+                  ],
+                  "activebgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "activetextcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    1
+                  ],
+                  "activetextoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    1
+                  ],
+                  "bgcolor": [
+                    0.145,
+                    0.161,
+                    0.192,
+                    0.38
+                  ],
+                  "bgoncolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    0.38
+                  ],
+                  "textcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    0.38
+                  ],
+                  "textoncolor": [
+                    0.086,
+                    0.094,
+                    0.11,
+                    0.38
+                  ],
+                  "bordercolor": [
+                    0.173,
+                    0.188,
+                    0.22,
+                    1
+                  ],
+                  "focusbordercolor": [
+                    0.373,
+                    0.702,
+                    0.631,
+                    1
+                  ],
+                  "annotation_name": "Comp Lock",
+                  "annotation": "LOCK freezes the learned Comp pattern so new incoming MIDI does not change it.",
+                  "id": "obj-145",
+                  "patching_rect": [
+                    348,
+                    520,
+                    80,
+                    22
+                  ],
+                  "presentation": 1,
+                  "presentation_rect": [
+                    348,
+                    212,
+                    80,
+                    24
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "comment",
+                  "numinlets": 1,
+                  "numoutlets": 0,
+                  "text": "Lock",
+                  "fontname": "Arial",
+                  "fontsize": 9,
+                  "textcolor": [
+                    0.541,
+                    0.569,
+                    0.612,
+                    1
+                  ],
+                  "ignoreclick": 1,
+                  "background": 0,
+                  "id": "obj-146",
+                  "varname": "rlock_label",
+                  "presentation": 1,
+                  "presentation_rect": [
+                    348,
+                    200,
+                    80,
+                    12
+                  ],
+                  "patching_rect": [
+                    348,
+                    500,
+                    80,
+                    12
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "newobj",
+                  "text": "prepend param rgrid",
+                  "numinlets": 1,
+                  "numoutlets": 1,
+                  "outlettype": [
+                    ""
+                  ],
+                  "id": "obj-147",
+                  "patching_rect": [
+                    20,
+                    684,
+                    150,
+                    22
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "newobj",
+                  "text": "prepend param rlearn",
+                  "numinlets": 1,
+                  "numoutlets": 1,
+                  "outlettype": [
+                    ""
+                  ],
+                  "id": "obj-148",
+                  "patching_rect": [
+                    20,
+                    706,
+                    150,
+                    22
+                  ]
+                }
+              },
+              {
+                "box": {
+                  "maxclass": "newobj",
+                  "text": "prepend param rlock",
+                  "numinlets": 1,
+                  "numoutlets": 1,
+                  "outlettype": [
+                    ""
+                  ],
+                  "id": "obj-149",
+                  "patching_rect": [
+                    20,
+                    728,
+                    150,
+                    22
+                  ]
+                }
               }
             ],
             "lines": [
@@ -4658,6 +5135,78 @@
                 "patchline": {
                   "source": [
                     "obj-136",
+                    0
+                  ],
+                  "destination": [
+                    "obj-115",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-142",
+                    0
+                  ],
+                  "destination": [
+                    "obj-147",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-147",
+                    0
+                  ],
+                  "destination": [
+                    "obj-115",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-144",
+                    0
+                  ],
+                  "destination": [
+                    "obj-148",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-148",
+                    0
+                  ],
+                  "destination": [
+                    "obj-115",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-145",
+                    0
+                  ],
+                  "destination": [
+                    "obj-149",
+                    0
+                  ]
+                }
+              },
+              {
+                "patchline": {
+                  "source": [
+                    "obj-149",
                     0
                   ],
                   "destination": [
@@ -6922,6 +7471,595 @@
             98
           ]
         }
+      },
+      {
+        "box": {
+          "maxclass": "live.tab",
+          "varname": "rhythm",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "num_lines_patching": 1,
+          "num_lines_presentation": 1,
+          "fontname": "Arial Bold",
+          "fontsize": 10,
+          "activebgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            1
+          ],
+          "activebgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "activetextcolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "activetextoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            1
+          ],
+          "bgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            0.38
+          ],
+          "bgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            0.38
+          ],
+          "textcolor": [
+            0.902,
+            0.91,
+            0.922,
+            0.38
+          ],
+          "textoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            0.38
+          ],
+          "bordercolor": [
+            0.173,
+            0.188,
+            0.22,
+            1
+          ],
+          "focusbordercolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "annotation_name": "Rhythm",
+          "annotation": "RHYTHM COMP plays the generated chords using the rhythm of the MIDI clip playing on this track (CLIP) or of incoming MIDI (LIVE). OFF is sustained chords.",
+          "id": "obj-247",
+          "patching_rect": [
+            590,
+            400,
+            102,
+            22
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            590,
+            46,
+            102,
+            22
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Rhythm",
+              "parameter_shortname": "Rhythm",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "OFF",
+                "COMP"
+              ],
+              "parameter_mmin": 0,
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          }
+        }
+      },
+      {
+        "box": {
+          "maxclass": "comment",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "text": "RHYTHM",
+          "fontname": "Arial Bold",
+          "fontsize": 8,
+          "textcolor": [
+            0.541,
+            0.569,
+            0.612,
+            1
+          ],
+          "ignoreclick": 1,
+          "background": 0,
+          "id": "obj-249",
+          "varname": "rhythm_label",
+          "presentation": 1,
+          "presentation_rect": [
+            590,
+            36,
+            102,
+            10
+          ],
+          "patching_rect": [
+            590,
+            386,
+            102,
+            10
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param rhythm",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-248",
+          "patching_rect": [
+            2140,
+            540,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "live.dial",
+          "varname": "follow",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "showname": 0,
+          "shownumber": 1,
+          "dialcolor": [
+            0.173,
+            0.188,
+            0.22,
+            1
+          ],
+          "activedialcolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "needlecolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "activeneedlecolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "panelcolor": [
+            0.145,
+            0.161,
+            0.192,
+            1
+          ],
+          "textcolor": [
+            0.902,
+            0.91,
+            0.922,
+            1
+          ],
+          "fontname": "Arial",
+          "fontsize": 12,
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Follow",
+              "parameter_shortname": "Follow",
+              "parameter_type": 1,
+              "parameter_mmin": 0,
+              "parameter_mmax": 100,
+              "parameter_initial": [
+                100
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_unitstyle": 5,
+              "parameter_invisible": 0
+            }
+          },
+          "annotation_name": "Follow",
+          "annotation": "FOLLOW blends Comp toward the source rhythm: 0 is sustained chords, 100 is an exact copy of the pattern.",
+          "id": "obj-250",
+          "patching_rect": [
+            1960,
+            168,
+            70,
+            76
+          ],
+          "presentation": 0
+        }
+      },
+      {
+        "box": {
+          "maxclass": "jsui",
+          "filename": "dooblr_knob.js",
+          "jsarguments": [
+            "follow",
+            0,
+            100,
+            100,
+            "pct"
+          ],
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "parameter_enable": 0,
+          "border": 0,
+          "annotation_name": "Follow",
+          "annotation": "FOLLOW blends Comp toward the source rhythm: 0 is sustained chords, 100 is an exact copy of the pattern. Drag vertically; double-click resets to 100.",
+          "id": "obj-251",
+          "varname": "follow_knob",
+          "presentation": 1,
+          "presentation_rect": [
+            590,
+            70,
+            102,
+            64
+          ],
+          "patching_rect": [
+            590,
+            200,
+            102,
+            64
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param follow",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-252",
+          "patching_rect": [
+            2140,
+            564,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "live.tab",
+          "varname": "rgrid",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "num_lines_patching": 1,
+          "num_lines_presentation": 1,
+          "fontname": "Arial",
+          "fontsize": 10,
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Comp Grid",
+              "parameter_shortname": "Comp Grid",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "1/16",
+                "1/32"
+              ],
+              "parameter_mmin": 0,
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          },
+          "annotation_name": "Comp Grid",
+          "id": "obj-253",
+          "presentation": 0,
+          "patching_rect": [
+            1960,
+            204,
+            140,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param rgrid",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-254",
+          "patching_rect": [
+            2140,
+            588,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "live.tab",
+          "varname": "rlearn",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "num_lines_patching": 1,
+          "num_lines_presentation": 1,
+          "fontname": "Arial",
+          "fontsize": 10,
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Comp Learn",
+              "parameter_shortname": "Comp Learn",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "1",
+                "2",
+                "4"
+              ],
+              "parameter_mmin": 0,
+              "parameter_mmax": 2,
+              "parameter_initial": [
+                1
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          },
+          "annotation_name": "Comp Learn",
+          "id": "obj-255",
+          "presentation": 0,
+          "patching_rect": [
+            1960,
+            232,
+            140,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param rlearn",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-256",
+          "patching_rect": [
+            2140,
+            612,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "live.text",
+          "varname": "rlock",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            ""
+          ],
+          "parameter_enable": 1,
+          "mode": 1,
+          "text": "Lock",
+          "texton": "Locked",
+          "fontname": "Arial",
+          "fontsize": 10,
+          "activebgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            1
+          ],
+          "activebgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "activetextcolor": [
+            0.541,
+            0.569,
+            0.612,
+            1
+          ],
+          "activetextoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            1
+          ],
+          "bgcolor": [
+            0.145,
+            0.161,
+            0.192,
+            0.38
+          ],
+          "bgoncolor": [
+            0.373,
+            0.702,
+            0.631,
+            0.38
+          ],
+          "textcolor": [
+            0.541,
+            0.569,
+            0.612,
+            0.38
+          ],
+          "textoncolor": [
+            0.086,
+            0.094,
+            0.11,
+            0.38
+          ],
+          "bordercolor": [
+            0.173,
+            0.188,
+            0.22,
+            1
+          ],
+          "focusbordercolor": [
+            0.373,
+            0.702,
+            0.631,
+            1
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Comp Lock",
+              "parameter_shortname": "Comp Lock",
+              "parameter_type": 2,
+              "parameter_enum": [
+                "off",
+                "on"
+              ],
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ],
+              "parameter_initial_enable": 1,
+              "parameter_invisible": 0
+            }
+          },
+          "annotation_name": "Comp Lock",
+          "annotation": "LOCK freezes the learned Comp pattern so new incoming MIDI does not change it.",
+          "id": "obj-257",
+          "patching_rect": [
+            1960,
+            260,
+            140,
+            22
+          ],
+          "presentation": 0
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend param rlock",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-258",
+          "patching_rect": [
+            2140,
+            636,
+            160,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "midiparse",
+          "numinlets": 1,
+          "numoutlets": 8,
+          "outlettype": [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "id": "obj-245",
+          "patching_rect": [
+            1100,
+            100,
+            70,
+            22
+          ]
+        }
+      },
+      {
+        "box": {
+          "maxclass": "newobj",
+          "text": "prepend midilearn",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "id": "obj-246",
+          "patching_rect": [
+            1100,
+            130,
+            120,
+            22
+          ]
+        }
       }
     ],
     "lines": [
@@ -7929,6 +9067,174 @@
           ],
           "destination": [
             "obj-44",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-247",
+            0
+          ],
+          "destination": [
+            "obj-248",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-248",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-250",
+            0
+          ],
+          "destination": [
+            "obj-252",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-251",
+            0
+          ],
+          "destination": [
+            "obj-252",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-252",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-253",
+            0
+          ],
+          "destination": [
+            "obj-254",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-254",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-255",
+            0
+          ],
+          "destination": [
+            "obj-256",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-256",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-257",
+            0
+          ],
+          "destination": [
+            "obj-258",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-258",
+            0
+          ],
+          "destination": [
+            "obj-41",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-60",
+            0
+          ],
+          "destination": [
+            "obj-245",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-245",
+            0
+          ],
+          "destination": [
+            "obj-246",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-246",
+            0
+          ],
+          "destination": [
+            "obj-41",
             0
           ]
         }

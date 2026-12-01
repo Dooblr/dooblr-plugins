@@ -67,7 +67,7 @@ test('validator: catches duplicate ids, dangling lines and bad indices', () => {
   const adv = p.patcher.boxes.find((w) => w.box.varname === 'advanced').box.patcher;
   const register = adv.boxes.find((w) => w.box.varname === 'ui_register').box;
   register.presentation_rect = [700, 10, 56, 72];
-  assert.ok(validate(p, 'x', MAIN).some((e) => /outside 560x300/.test(e)));
+  assert.ok(validate(p, 'x', MAIN).some((e) => /outside 560x340/.test(e)));
 
   p = clone();
   const adv2 = p.patcher.boxes.find((w) => w.box.varname === 'advanced').box.patcher;
