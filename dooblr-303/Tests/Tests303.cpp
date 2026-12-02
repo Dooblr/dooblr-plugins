@@ -1052,6 +1052,12 @@ namespace
         if (len != nullptr) len->setValue (12.0, juce::sendNotificationSync);
         check (len != nullptr && p->patterns.getLength (0) == 12, "Pattern Length edits the selected pattern");
         snapshot (editor, prefix, "advanced-1080x660");
+        for (auto [w, h] : { std::pair { 940, 600 }, std::pair { 2400, 1400 } })
+        {
+            editor.setSize (w, h);
+            snapshot (editor, prefix, "advanced-" + juce::String (w) + "x" + juce::String (h));
+        }
+        editor.setSize (1080, 660);
         editor.showPage (0);
 
         // Snapshot with a running pattern and a selected step for the record

@@ -65,7 +65,7 @@ Read `design/INDEX.md` first. This file has two parts:
 - Kind: JUCE instrument VST3 (target `Dooblr303`, product "dooblr-303", code Db33)
 - Version: 0.1.1
 - Last source change: 2026-12-02
-- Source tree: `736a1fdc5af3` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-303`)
+- Source tree: `75bb2f273159` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-303`)
 - Window: resize limits 940x600..2400x1400; default size 1080x660
 - Build/test: `dooblr-303/scripts/build.sh` (build dir `~/dooblr-build/303-build`), runs the tests, then installs the VST3 to `/Library/Audio/Plug-Ins/VST3`
 - Build/test: target `Dooblr303Tests` (Tests/CMakeLists.txt)
