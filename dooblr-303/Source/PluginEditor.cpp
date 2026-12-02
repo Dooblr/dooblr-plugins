@@ -9,60 +9,86 @@ namespace dooblr303
     namespace
     {
         constexpr int baseW = 1080, baseH = 660;
+        constexpr int headerH = 60, margin = 20, gap = 12, panelRowH = 120;
         constexpr float pi = juce::MathConstants<float>::pi;
         const char* topIds[6] { id::tuning, id::cutoff, id::resonance, id::envMod, id::decay, id::accent };
-        const char* topNames[6] { "TUNING", "CUT OFF FREQ", "RESONANCE", "ENV MOD", "DECAY", "ACCENT" };
+        const char* topNames[6] { "Tuning", "Cutoff", "Resonance", "Env Mod", "Decay", "Accent" };
         const char* advIds[5] { id::accentThreshold, id::slideTime, id::drive, id::swing, id::gateLength };
-        const char* advNames[5] { "ACCENT THRESHOLD", "SLIDE TIME", "FILTER DRIVE", "SWING", "GATE LENGTH" };
+        const char* advNames[5] { "Accent Threshold", "Slide Time", "Filter Drive", "Swing", "Gate Length" };
         const char* keyNames[13] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B", "C" };
         bool isBlack (int i) { return i == 1 || i == 3 || i == 6 || i == 8 || i == 10; }
         int auditioning = -1;
+
+        juce::RangedAudioParameter& paramRef (Dooblr303Processor& p, const char* pid) { return *p.apvts.getParameter (pid); }
+
+        juce::StringArray patternLabels()
+        {
+            juce::StringArray s;
+            for (int i = 1; i <= 8; ++i) s.add (juce::String (i));
+            return s;
+        }
     }
 
     Dooblr303Editor::Dooblr303Editor (Dooblr303Processor& p)
-        : juce::AudioProcessorEditor (p), proc (p), grid (p)
+        : juce::AudioProcessorEditor (p), proc (p),
+          waveformSwitch (paramRef (p, id::waveform), { "SAW", "SQUARE" }),
+          modeSwitch (paramRef (p, id::seqMode), { "MIDI", "SEQ" }),
+          patternSwitch (paramRef (p, id::pattern), patternLabels()),
+          grid (p),
+          slideCCSwitch (paramRef (p, id::slideCC), { "OFF", "CC 65 SLIDES" })
     {
         setLookAndFeel (&lnf);
+        surface.setComponentID ("surface");
         surface.painter = [this] (juce::Graphics& g) { paintSurface (g); };
         addAndMakeVisible (surface);
         auto& apvts = proc.apvts;
 
-        auto caption = [this] (juce::Label& l, const juce::String& text, bool onDark)
+        auto caption = [this] (juce::Label& l, const juce::String& text, float size, bool bold,
+                               juce::Justification just, juce::Colour colour = Palette::textMuted)
         {
             l.setText (text, juce::dontSendNotification);
-            l.setFont (panelFont (12.5f, true));
-            l.setJustificationType (juce::Justification::centred);
-            l.setColour (juce::Label::textColourId, onDark ? juce::Colours::white : Palette::ink);
+            l.setFont (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+            l.setJustificationType (just);
+            l.setColour (juce::Label::textColourId, colour);
             l.setInterceptsMouseClicks (false, false);
-            l.setMinimumHorizontalScale (0.6f);
+            l.setMinimumHorizontalScale (0.7f);
             surface.addAndMakeVisible (l);
         };
-        auto knob = [this, &apvts] (juce::Slider& s, const char* pid, bool textBox)
+        // Value boxes: transparent background and outline, textPrimary text (design 2.9).
+        const auto flatValueBox = [] (juce::Slider& s)
         {
+            s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::textBoxTextColourId, Palette::textPrimary);
+        };
+        auto knob = [this, &apvts, flatValueBox] (juce::Slider& s, const char* pid)
+        {
+            flatValueBox (s);
             s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-            s.setTextBoxStyle (textBox ? juce::Slider::TextBoxBelow : juce::Slider::NoTextBox, false, 90, 16);
+            s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 16);
             s.setRotaryParameters (pi * 1.25f, pi * 2.75f, true);
+            s.setVelocityModeParameters (0.15, 1, 0.0, true, juce::ModifierKeys::shiftModifier); // Shift = fine
+            s.getProperties().set ("maxKnobDiameter", 54.0);                                     // 46 px knob (design 2.5)
             s.setComponentID (pid);
             surface.addAndMakeVisible (s);
             sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, pid, s));
             if (auto* param = apvts.getParameter (pid))
+            {
                 s.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+                s.setTooltip (param->getName (64));
+            }
         };
 
-        // ---- top row
-        for (int i = 0; i < 6; ++i)
-        {
-            knob (topKnobs[(size_t) i], topIds[i], true);
-            caption (topCaptions[(size_t) i], topNames[i], false);
-        }
-        caption (waveformCaption, "WAVEFORM", false);
-        waveformSwitch.setComponentID (id::waveform);
-        surface.addAndMakeVisible (waveformSwitch);
-        buttonAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, id::waveform, waveformSwitch));
+        // ---- header
+        caption (titleLabel, JucePlugin_Name, 24.0f, true, juce::Justification::centredLeft, Palette::textPrimary);
+        caption (subtitleLabel, "v" JucePlugin_VersionString, 13.0f, false, juce::Justification::centredLeft);
+        subtitleLabel.setComponentID ("version");
+        caption (outputCaption, "Output", 13.0f, false, juce::Justification::centredLeft);
 
         for (auto* tab : { &mainTab, &advancedTab })
         {
-            tab->setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+            tab->setClickingTogglesState (false);
+            tab->setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.45f));
             surface.addAndMakeVisible (*tab);
         }
         mainTab.setComponentID ("tab_main");
@@ -71,6 +97,7 @@ namespace dooblr303
         advancedTab.onClick = [this] { showPage (1); };
 
         presetBox.setComponentID ("presets");
+        presetBox.setTooltip ("Factory preset: sound and pattern");
         for (int i = 0; i < presets::count(); ++i)
             presetBox.addItem (presets::get (i).name, i + 1);
         presetBox.setSelectedId (proc.getCurrentProgram() + 1, juce::dontSendNotification);
@@ -82,58 +109,85 @@ namespace dooblr303
         };
         surface.addAndMakeVisible (presetBox);
 
-        // ---- middle band
-        knob (tempoKnob, id::tempo, true);
-        knob (patternKnob, id::pattern, false);
-        knob (modeKnob, id::seqMode, false);
-        knob (volumeKnob, id::volume, true);
-        patternKnob.getProperties().set ("selector", true);
-        patternKnob.getProperties().set ("positions", 8);
-        modeKnob.getProperties().set ("selector", true);
-        modeKnob.getProperties().set ("positions", 2);
-        modeKnob.setRotaryParameters (pi * (2.0f - 1.0f / 3.0f), pi * (2.0f + 1.0f / 3.0f), true);
-        caption (tempoCaption, "TEMPO", false);
-        caption (patternCaption, "PATTERN", false);
-        caption (modeCaption, "MODE", false);
-        caption (volumeCaption, "VOLUME", false);
+        flatValueBox (outputSlider);
+        flatValueBox (lengthSlider);
+        outputSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+        outputSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
+        outputSlider.setComponentID (id::volume);
+        surface.addAndMakeVisible (outputSlider);
+        sliderAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (apvts, id::volume, outputSlider));
+        if (auto* param = apvts.getParameter (id::volume))
+        {
+            outputSlider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+            outputSlider.setTooltip ("Output volume");
+        }
+        outputSlider.setVelocityModeParameters (0.15, 1, 0.0, true, juce::ModifierKeys::shiftModifier);
 
-        // ---- step strip
+        // ---- SOUND
+        for (int i = 0; i < 6; ++i)
+        {
+            knob (topKnobs[(size_t) i], topIds[i]);
+            caption (topCaptions[(size_t) i], topNames[i], 12.0f, false, juce::Justification::centred);
+        }
+        caption (waveformCaption, "Waveform", 12.0f, false, juce::Justification::centredLeft);
+        waveformSwitch.setComponentID (id::waveform);
+        waveformSwitch.setTooltip ("Oscillator waveform");
+        surface.addAndMakeVisible (waveformSwitch);
+
+        // ---- PLAYBACK
+        knob (tempoKnob, id::tempo);
+        caption (tempoCaption, "Tempo", 12.0f, false, juce::Justification::centred);
+        caption (modeCaption, "Mode", 12.0f, false, juce::Justification::centredLeft);
+        modeSwitch.setComponentID (id::seqMode);
+        modeSwitch.setTooltip ("MIDI: play the voice from MIDI. SEQ: the sequencer plays it (MIDI notes still sound).");
+        surface.addAndMakeVisible (modeSwitch);
+        caption (transposeCaption, "Transpose", 12.0f, false, juce::Justification::centred);
+        transposeDownKey.faceText = "-";
+        transposeUpKey.faceText = "+";
+        transposeDownKey.setComponentID ("key_transpose_down");
+        transposeUpKey.setComponentID ("key_transpose_up");
+        transposeDownKey.setTooltip ("Transpose down a semitone");
+        transposeUpKey.setTooltip ("Transpose up a semitone");
+        transposeDownKey.onPress = [this] { setTransposeBy (-1); };
+        transposeUpKey.onPress = [this] { setTransposeBy (1); };
+        transposeValue.setComponentID ("transpose_value");
+        caption (transposeValue, "+0 st", 13.0f, false, juce::Justification::centred, Palette::textPrimary);
+
+        // ---- SEQUENCER
+        caption (patternCaption, "Pattern", 12.0f, false, juce::Justification::centredLeft);
+        patternSwitch.setComponentID (id::pattern);
+        patternSwitch.setTooltip ("Pattern slot 1 to 8");
+        surface.addAndMakeVisible (patternSwitch);
+
         grid.setComponentID ("steps");
+        grid.setTooltip ("Click a step to select it. Pitch row: drag or scroll. Other rows: click to change.");
         grid.onSelect = [this] (int) { refreshFromProcessor(); };
         grid.onEdit = [this] { refreshFromProcessor(); };
         surface.addAndMakeVisible (grid);
 
-        // ---- key section
         clearKey.setComponentID ("key_clear");
+        clearKey.setTooltip ("Clear the selected pattern");
         clearKey.onPress = [this]
         {
             proc.patterns.clear (proc.getCurrentPatternIndex());
             refreshFromProcessor();
         };
         runKey.setComponentID ("key_run");
-        runKey.ledOn = [this] { return proc.isSequencerRunning(); };
+        runKey.setTooltip ("Run or stop the sequencer (the host transport also drives it)");
+        runKey.lit = [this] { return proc.isSequencerRunning(); };
         runKey.onPress = [this]
         {
             if (auto* r = proc.apvts.getParameter (id::run))
                 r->setValueNotifyingHost (r->getValue() >= 0.5f ? 0.0f : 1.0f);
         };
 
-        transposeDownKey.caption = {};
-        transposeUpKey.caption = {};
-        transposeDownKey.faceText = "-";
-        transposeUpKey.faceText = "+";
-        transposeDownKey.setComponentID ("key_transpose_down");
-        transposeUpKey.setComponentID ("key_transpose_up");
-        transposeDownKey.onPress = [this] { setTransposeBy (-1); };
-        transposeUpKey.onPress = [this] { setTransposeBy (1); };
-        transposeValue.setComponentID ("transpose_value");
-        caption (transposeValue, "TRANSPOSE", true);
-
         for (int i = 0; i < 13; ++i)
         {
-            auto key = std::make_unique<PanelKey> (keyNames[i]);
+            auto key = std::make_unique<KeyButton> (keyNames[i]);
             key->setComponentID ("note_" + juce::String (i));
-            key->ledOn = [this, i]
+            key->blackKey = isBlack (i);
+            key->setTooltip ("Write " + juce::String (keyNames[i]) + " into the selected step");
+            key->lit = [this, i]
             {
                 const auto s = selectedStep();
                 return s.time == seq::Time::note && s.note == i;
@@ -149,6 +203,7 @@ namespace dooblr303
         }
 
         timeKey.setComponentID ("key_time");
+        timeKey.setTooltip ("Selected step: note, tie or rest");
         timeKey.onPress = [this]
         {
             editSelected ([] (seq::Step& s)
@@ -157,24 +212,32 @@ namespace dooblr303
             });
         };
         downKey.setComponentID ("key_down");
-        downKey.ledOn = [this] { return selectedStep().octave < 0; };
+        downKey.setTooltip ("Selected step: an octave down");
+        downKey.lit = [this] { return selectedStep().octave < 0; };
         downKey.onPress = [this] { editSelected ([] (seq::Step& s) { s.octave = s.octave < 0 ? 0 : -1; }); };
         upKey.setComponentID ("key_up");
-        upKey.ledOn = [this] { return selectedStep().octave > 0; };
+        upKey.setTooltip ("Selected step: an octave up");
+        upKey.lit = [this] { return selectedStep().octave > 0; };
         upKey.onPress = [this] { editSelected ([] (seq::Step& s) { s.octave = s.octave > 0 ? 0 : 1; }); };
         accentKey.setComponentID ("key_accent");
-        accentKey.ledOn = [this] { return selectedStep().accent; };
+        accentKey.setTooltip ("Selected step: accent");
+        accentKey.litColour = Palette::dynamic;
+        accentKey.lit = [this] { return selectedStep().accent; };
         accentKey.onPress = [this] { editSelected ([] (seq::Step& s) { s.accent = ! s.accent; }); };
         slideKey.setComponentID ("key_slide");
-        slideKey.ledOn = [this] { return selectedStep().slide; };
+        slideKey.setTooltip ("Selected step: slide into the next note");
+        slideKey.litColour = bandColour (0);
+        slideKey.lit = [this] { return selectedStep().slide; };
         slideKey.onPress = [this] { editSelected ([] (seq::Step& s) { s.slide = ! s.slide; }); };
         backKey.setComponentID ("key_back");
+        backKey.setTooltip ("Select the previous step");
         backKey.onPress = [this]
         {
             const int len = proc.patterns.getLength (proc.getCurrentPatternIndex());
             grid.setSelected ((grid.getSelected() + len - 1) % len);
         };
         nextKey.setComponentID ("key_next");
+        nextKey.setTooltip ("Select the next step");
         nextKey.onPress = [this]
         {
             const int len = proc.patterns.getLength (proc.getCurrentPatternIndex());
@@ -184,28 +247,29 @@ namespace dooblr303
             surface.addAndMakeVisible (*k);
 
         // ---- advanced page
-        caption (advancedTitle, "ADVANCED", false);
-        advancedTitle.setFont (panelFont (16.0f, true));
         for (int i = 0; i < 5; ++i)
         {
-            knob (advKnobs[(size_t) i], advIds[i], true);
-            caption (advCaptions[(size_t) i], advNames[i], false);
+            knob (advKnobs[(size_t) i], advIds[i]);
+            caption (advCaptions[(size_t) i], advNames[i], 12.0f, false, juce::Justification::centred);
         }
-        caption (oversamplingCaption, "OVERSAMPLING", false);
+        caption (oversamplingCaption, "Oversampling", 12.0f, false, juce::Justification::centredLeft);
         oversamplingBox.setComponentID (id::oversampling);
+        oversamplingBox.setTooltip ("Oversampling");
         oversamplingBox.addItemList (params::oversamplingNames(), 1);
         surface.addAndMakeVisible (oversamplingBox);
         comboAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (apvts, id::oversampling, oversamplingBox));
-        caption (slideCCCaption, "MIDI SLIDE PEDAL", false);
+        caption (slideCCCaption, "MIDI slide pedal", 12.0f, false, juce::Justification::centredLeft);
         slideCCSwitch.setComponentID (id::slideCC);
+        slideCCSwitch.setTooltip ("MIDI CC 65 slides the held notes when on");
         surface.addAndMakeVisible (slideCCSwitch);
-        buttonAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (apvts, id::slideCC, slideCCSwitch));
-        caption (lengthCaption, "PATTERN LENGTH", false);
+        caption (lengthCaption, "Pattern 1 length", 12.0f, false, juce::Justification::centredLeft);
         lengthSlider.setComponentID ("pattern_length");
+        lengthSlider.setTooltip ("Number of steps in the selected pattern");
         lengthSlider.setSliderStyle (juce::Slider::LinearHorizontal);
         lengthSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 70, 20);
         lengthSlider.setRange (1.0, 16.0, 1.0);
         lengthSlider.setTextValueSuffix (" steps");
+        lengthSlider.setDoubleClickReturnValue (true, 16.0);
         lengthSlider.onValueChange = [this]
         {
             proc.patterns.setLength (proc.getCurrentPatternIndex(), (int) lengthSlider.getValue());
@@ -213,11 +277,13 @@ namespace dooblr303
         };
         surface.addAndMakeVisible (lengthSlider);
 
-        mainOnly = { &tempoKnob, &patternKnob, &modeKnob, &volumeKnob, &tempoCaption, &patternCaption, &modeCaption, &volumeCaption,
-                     &grid, &clearKey, &runKey, &transposeDownKey, &transposeUpKey, &transposeValue, &timeKey, &downKey, &upKey,
-                     &accentKey, &slideKey, &backKey, &nextKey };
+        mainOnly = { &tempoKnob, &tempoCaption, &modeCaption, &modeSwitch, &transposeCaption, &transposeDownKey, &transposeUpKey, &transposeValue,
+                     &waveformCaption, &waveformSwitch, &patternCaption, &patternSwitch,
+                     &grid, &clearKey, &runKey, &timeKey, &downKey, &upKey, &accentKey, &slideKey, &backKey, &nextKey };
+        for (auto& k : topKnobs) mainOnly.push_back (&k);
+        for (auto& c : topCaptions) mainOnly.push_back (&c);
         for (auto& k : noteKeys) mainOnly.push_back (k.get());
-        advancedOnly = { &advancedTitle, &oversamplingCaption, &oversamplingBox, &slideCCCaption, &slideCCSwitch, &lengthCaption, &lengthSlider };
+        advancedOnly = { &oversamplingCaption, &oversamplingBox, &slideCCCaption, &slideCCSwitch, &lengthCaption, &lengthSlider };
         for (auto& k : advKnobs) advancedOnly.push_back (&k);
         for (auto& c : advCaptions) advancedOnly.push_back (&c);
 
@@ -280,22 +346,35 @@ namespace dooblr303
         refreshFromProcessor();
     }
 
+    juce::String Dooblr303Editor::statusText() const
+    {
+        const bool seqOn = proc.apvts.getRawParameterValue (id::seqMode)->load() >= 0.5f;
+        const bool running = proc.isSequencerRunning();
+        return ! seqOn ? "MIDI input"
+             : (! running ? "Sequencer stopped"
+             : (proc.isHostDriving() ? "Sequencer  host sync"
+             : "Sequencer  " + juce::String (proc.apvts.getRawParameterValue (id::tempo)->load(), 1) + " BPM"));
+    }
+
     void Dooblr303Editor::refreshFromProcessor()
     {
         const int pat = proc.getCurrentPatternIndex();
         const auto s = selectedStep();
-        timeKey.faceText = s.time == seq::Time::note ? "NOTE" : (s.time == seq::Time::tie ? "TIE" : "REST");
+        timeKey.faceText = "Time: " + juce::String (s.time == seq::Time::note ? "Note" : (s.time == seq::Time::tie ? "Tie" : "Rest"));
+        runKey.faceText = proc.isSequencerRunning() ? "Stop" : "Run";
         const int tr = (int) std::lround (proc.apvts.getRawParameterValue (id::transpose)->load());
-        transposeValue.setText ("TRANSPOSE " + juce::String (tr > 0 ? "+" : "") + juce::String (tr), juce::dontSendNotification);
-        lengthCaption.setText ("PATTERN " + juce::String (pat + 1) + " LENGTH", juce::dontSendNotification);
+        transposeValue.setText ((tr > 0 ? "+" : "") + juce::String (tr) + " st", juce::dontSendNotification);
+        lengthCaption.setText ("Pattern " + juce::String (pat + 1) + " length", juce::dontSendNotification);
         lengthSlider.setValue (proc.patterns.getLength (pat), juce::dontSendNotification);
         presetBox.setSelectedId (proc.getCurrentProgram() + 1, juce::dontSendNotification);
+        // The tempo is ignored while the host drives the clock: dim it (still live) and say why.
         tempoKnob.setAlpha (proc.isHostDriving() ? 0.55f : 1.0f);
+        tempoKnob.setTooltip (proc.isHostDriving() ? "Tempo: ignored while the host transport drives the sequencer" : "Tempo");
         grid.repaint();
         for (auto* k : { &runKey, &timeKey, &downKey, &upKey, &accentKey, &slideKey })
             k->repaint();
         for (auto& k : noteKeys) k->repaint();
-        surface.repaint (patternKnobArea);
+        surface.repaint (statusArea.expanded (4));
     }
 
     void Dooblr303Editor::timerCallback()
@@ -316,24 +395,23 @@ namespace dooblr303
             grid.repaint();
         }
         tempoKnob.setAlpha (proc.isHostDriving() ? 0.55f : 1.0f);
-        runKey.repaint();
         const bool seqOn = proc.apvts.getRawParameterValue (id::seqMode)->load() >= 0.5f;
         const int statusHash = (seqOn ? 1 : 0) + (running ? 2 : 0) + (proc.isHostDriving() ? 4 : 0)
                              + 8 * (int) std::lround (proc.apvts.getRawParameterValue (id::tempo)->load() * 10.0f);
         if (statusHash != lastStatus)
         {
             lastStatus = statusHash;
-            surface.repaint (brandArea);
-            surface.repaint (modeKnobArea.expanded (40));
+            surface.repaint (statusArea.expanded (4));
         }
     }
 
     juce::StringArray Dooblr303Editor::getPaintedText() const
     {
-        juce::StringArray t { "dooblr", "dooblr-303", "acid bass synthesizer", "MIDI INPUT", "SEQUENCER STOPPED", "SEQUENCER  HOST SYNC", "SEQUENCER  125.0 BPM", "SLOW", "FAST", "MIN", "MAX", "MIDI", "SEQ" };
-        for (int i = 1; i <= 8; ++i) t.add (juce::String (i));
+        juce::StringArray t { "SOUND", "PLAYBACK", "SEQUENCER", "FEEL", "VOICE AND INPUT", "PATTERN",
+                              "MIDI input", "Sequencer stopped", "Sequencer  host sync", "Sequencer  125.0 BPM" };
         for (int r = 0; r < StepGrid::numRows; ++r) t.add (StepGrid::rowName (r));
-        t.add ("PATTERN 1");
+        for (int i = 1; i <= 16; ++i) t.add (juce::String (i));
+        for (const char* s : { "UP", "DOWN", "NOTE", "TIE", "REST" }) t.add (s);
         return t;
     }
 
@@ -351,232 +429,199 @@ namespace dooblr303
     void Dooblr303Editor::layoutSurface()
     {
         const int W = surface.getWidth(), H = surface.getHeight();
-        topBand = { 0, 0, W, 124 };
-        middleBand = { 0, 124, W, 146 };
-        keySection = { 12, H - 262, W - 24, 252 };
-        const int gridTop = middleBand.getBottom() + 4;
-        const auto gridArea = juce::Rectangle<int> (12, gridTop, W - 24, keySection.getY() - 8 - gridTop);
-        advancedArea = juce::Rectangle<int> (12, middleBand.getY() + 8, W - 24, H - middleBand.getY() - 18);
 
-        // Top band: waveform | six knobs | tabs, presets, brand
-        waveformCaption.setBounds (20, 10, 200, 16);
-        waveformSwitch.setBounds (24, 30, 196, 42);
-        const int rightW = 300;
-        auto knobs = juce::Rectangle<int> (250, 0, W - 250 - rightW - 10, topBand.getHeight());
-        const int kw = knobs.getWidth() / 6;
-        for (int i = 0; i < 6; ++i)
+        // ---- header: title column | tabs | presets | ... | Output
+        auto header = juce::Rectangle<int> (0, 0, W, headerH).reduced (32, 0);
+        auto titleCol = header.removeFromLeft (172);
+        titleLabel.setBounds (titleCol.withHeight (headerH * 3 / 5).withY (4));
+        subtitleLabel.setBounds (titleCol.withY (4 + headerH * 3 / 5).withHeight (headerH * 2 / 5 - 8));
+        header.removeFromLeft (12);
+        auto tabs = header.removeFromLeft (172).withSizeKeepingCentre (172, 26);
+        mainTab.setBounds (tabs.removeFromLeft (82));
+        tabs.removeFromLeft (8);
+        advancedTab.setBounds (tabs.removeFromLeft (82));
+        header.removeFromLeft (16);
+        presetBox.setBounds (header.removeFromLeft (juce::jlimit (170, 230, header.getWidth() / 3)).withSizeKeepingCentre (juce::jlimit (170, 230, header.getWidth() / 3), 26));
+        auto output = header.removeFromRight (52 + juce::jlimit (150, 220, header.getWidth() - 52 - 40));
+        outputCaption.setBounds (output.removeFromLeft (52).withSizeKeepingCentre (52, 20));
+        outputSlider.setBounds (output.withSizeKeepingCentre (output.getWidth(), 20));
+
+        // ---- body
+        const auto body = juce::Rectangle<int> (margin, headerH + gap, W - 2 * margin, H - headerH - gap - 16);
+        const int innerPad = 14, titleH = 26;
+        const auto content = [&] (juce::Rectangle<int> panel)
         {
-            auto col = juce::Rectangle<int> (knobs.getX() + kw * i, 6, kw, topBand.getHeight() - 8);
-            topCaptions[(size_t) i].setBounds (col.removeFromTop (16));
-            topKnobs[(size_t) i].setBounds (col.withSizeKeepingCentre (std::min (kw, 96), col.getHeight()));
+            return panel.reduced (innerPad, 0).withTrimmedTop (titleH).withTrimmedBottom (10);
+        };
+        const auto placeKnob = [] (juce::Label& cap, juce::Slider& s, juce::Rectangle<int> cell)
+        {
+            cap.setBounds (cell.removeFromTop (16));
+            s.setBounds (cell);
+        };
+
+        // Main page: SOUND | PLAYBACK, then SEQUENCER
+        const int rowW = body.getWidth() - gap;
+        const int soundW = juce::jlimit (640, 800, rowW * 62 / 100);
+        soundPanel = { body.getX(), body.getY(), soundW, panelRowH };
+        playbackPanel = { soundPanel.getRight() + gap, body.getY(), rowW - soundW, panelRowH };
+        sequencerPanel = { body.getX(), soundPanel.getBottom() + gap, body.getWidth(), body.getBottom() - soundPanel.getBottom() - gap };
+
+        {
+            auto c = content (soundPanel);
+            auto wave = c.removeFromLeft (140);
+            waveformCaption.setBounds (wave.removeFromTop (16));
+            waveformSwitch.setBounds (wave.withSizeKeepingCentre (wave.getWidth(), 34).translated (0, -6));
+            c.removeFromLeft (10);
+            const int kw = c.getWidth() / 6;
+            for (int i = 0; i < 6; ++i)
+                placeKnob (topCaptions[(size_t) i], topKnobs[(size_t) i], c.removeFromLeft (kw));
         }
-        auto right = juce::Rectangle<int> (W - rightW, 10, rightW - 16, topBand.getHeight() - 14);
-        auto tabs = right.removeFromTop (26);
-        mainTab.setBounds (tabs.removeFromLeft (tabs.getWidth() / 2).reduced (2, 0));
-        advancedTab.setBounds (tabs.reduced (2, 0));
-        right.removeFromTop (6);
-        presetBox.setBounds (right.removeFromTop (26).reduced (2, 0));
-        brandArea = right.withTrimmedTop (4);
-
-        // Middle band: Tempo | Pattern | Mode | brand | Volume
-        const int my = middleBand.getY();
-        tempoArea = { 24, my + 6, 140, 134 };
-        tempoCaption.setBounds (tempoArea.getX(), my + 6, tempoArea.getWidth(), 16);
-        tempoKnob.setBounds (tempoArea.getX() + 14, my + 24, 112, 112);
-        patternKnobArea = { 210, my + 6, 170, 134 };
-        patternCaption.setBounds (patternKnobArea.getX(), my + 6, patternKnobArea.getWidth(), 16);
-        patternKnob.setBounds (juce::Rectangle<int> (92, 92).withCentre (patternKnobArea.getCentre().translated (0, 10)));
-        modeKnobArea = { 410, my + 6, 170, 134 };
-        modeCaption.setBounds (modeKnobArea.getX(), my + 6, modeKnobArea.getWidth(), 16);
-        modeKnob.setBounds (juce::Rectangle<int> (86, 86).withCentre (modeKnobArea.getCentre().translated (0, 12)));
-        volumeArea = { W - 170, my + 6, 140, 134 };
-        volumeCaption.setBounds (volumeArea.getX(), my + 6, volumeArea.getWidth(), 16);
-        volumeKnob.setBounds (volumeArea.getX() + 14, my + 24, 112, 112);
-
-        grid.setBounds (gridArea);
-
-        // Key section
-        auto ks = keySection.reduced (10, 10);
-        auto colA = ks.removeFromLeft (118);
-        clearKey.setBounds (colA.removeFromTop (colA.getHeight() / 2 - 4));
-        colA.removeFromTop (8);
-        runKey.setBounds (colA);
-        ks.removeFromLeft (10);
-
-        auto colB = ks.removeFromLeft (86);
-        transposeValue.setBounds (colB.removeFromTop (34));
-        auto tk = colB.removeFromTop (colB.getHeight() / 2 + 20);
-        transposeDownKey.setBounds (tk.removeFromLeft (tk.getWidth() / 2));
-        transposeUpKey.setBounds (tk);
-        ks.removeFromLeft (10);
-
-        auto colE = ks.removeFromRight (104);
-        backKey.setBounds (colE.removeFromTop (colE.getHeight() / 2 - 4));
-        colE.removeFromTop (8);
-        nextKey.setBounds (colE);
-        ks.removeFromRight (10);
-
-        auto colD = ks.removeFromRight (232);
-        timeKey.setBounds (colD.removeFromTop (colD.getHeight() / 2 - 4).withTrimmedLeft (colD.getWidth() / 2));
-        colD.removeFromTop (8);
-        const int fw = colD.getWidth() / 4;
-        downKey.setBounds (colD.removeFromLeft (fw));
-        upKey.setBounds (colD.removeFromLeft (fw));
-        accentKey.setBounds (colD.removeFromLeft (fw));
-        slideKey.setBounds (colD);
-        ks.removeFromRight (10);
-
-        keyboardArea = ks;
-        const int whiteW = ks.getWidth() / 8;
-        auto blackRow = ks.removeFromTop (ks.getHeight() / 2 - 4);
-        ks.removeFromTop (8);
-        int white = 0;
-        for (int i = 0; i < 13; ++i)
         {
-            if (isBlack (i))
-                noteKeys[(size_t) i]->setBounds (juce::Rectangle<int> (whiteW, blackRow.getHeight())
-                                                     .withCentre ({ keyboardArea.getX() + whiteW * white, blackRow.getCentreY() }));
-            else
+            auto c = content (playbackPanel);
+            const int third = c.getWidth() / 3;
+            auto modeCol = c.removeFromLeft (third).reduced (4, 0);
+            modeCaption.setBounds (modeCol.removeFromTop (16));
+            modeSwitch.setBounds (modeCol.withSizeKeepingCentre (modeCol.getWidth(), 34).translated (0, -6));
+            placeKnob (tempoCaption, tempoKnob, c.removeFromLeft (third));
+            auto tr = c.reduced (4, 0);
+            transposeCaption.setBounds (tr.removeFromTop (16));
+            auto row = tr.withSizeKeepingCentre (tr.getWidth(), 30).translated (0, -6);
+            transposeDownKey.setBounds (row.removeFromLeft (34));
+            transposeUpKey.setBounds (row.removeFromRight (34));
+            transposeValue.setBounds (row);
+        }
+
+        // SEQUENCER panel
+        {
+            auto p = sequencerPanel.reduced (innerPad, 0);
+            auto top = p.removeFromTop (40).withTrimmedTop (6);
+            patternCaption.setBounds (top.removeFromLeft (46).withSizeKeepingCentre (46, 28).translated (96, 0));
+            patternSwitch.setBounds (juce::Rectangle<int> (284, 28).withPosition (patternCaption.getRight() + 6, top.getY() + 3));
+            statusArea = top.removeFromRight (220).withSizeKeepingCentre (220, 24);
+
+            p.removeFromBottom (12);
+            keyboardArea = p.removeFromBottom (64);
+            p.removeFromBottom (8);
+            auto keysRow = p.removeFromBottom (34);
+            p.removeFromBottom (8);
+            grid.setBounds (p);
+
+            // transport and step-edit keys
+            transportArea = keysRow;
+            auto left = keysRow;
+            runKey.setBounds (left.removeFromLeft (90));
+            left.removeFromLeft (6);
+            clearKey.setBounds (left.removeFromLeft (80));
+            left.removeFromLeft (14);
+            backKey.setBounds (left.removeFromLeft (70));
+            left.removeFromLeft (6);
+            nextKey.setBounds (left.removeFromLeft (104));
+            auto right = keysRow.removeFromRight (104 + 6 + 64 + 6 + 64 + 6 + 76 + 6 + 70);
+            editKeysArea = right;
+            timeKey.setBounds (right.removeFromLeft (104));
+            right.removeFromLeft (6);
+            downKey.setBounds (right.removeFromLeft (64));
+            right.removeFromLeft (6);
+            upKey.setBounds (right.removeFromLeft (64));
+            right.removeFromLeft (6);
+            accentKey.setBounds (right.removeFromLeft (76));
+            right.removeFromLeft (6);
+            slideKey.setBounds (right.removeFromLeft (70));
+
+            // chromatic keys: black keys on the upper row, white keys below
+            auto kb = keyboardArea;
+            const int whiteW = kb.getWidth() / 8;
+            const int rowH = (kb.getHeight() - 4) / 2;
+            const int blackY = kb.getY(), whiteY = kb.getY() + rowH + 4;
+            int white = 0;
+            for (int i = 0; i < 13; ++i)
             {
-                noteKeys[(size_t) i]->setBounds (keyboardArea.getX() + whiteW * white, ks.getY(), whiteW, ks.getHeight());
-                ++white;
+                if (isBlack (i))
+                    noteKeys[(size_t) i]->setBounds (juce::Rectangle<int> (whiteW * 3 / 4, rowH)
+                                                         .withCentre ({ kb.getX() + whiteW * white, blackY + rowH / 2 }));
+                else
+                {
+                    noteKeys[(size_t) i]->setBounds (kb.getX() + whiteW * white + 1, whiteY, whiteW - 2, rowH);
+                    ++white;
+                }
             }
         }
 
-        // Advanced page
-        auto adv = advancedArea.reduced (24, 16);
-        advancedTitle.setBounds (adv.removeFromTop (24).withWidth (200));
-        adv.removeFromTop (10);
-        auto row1 = adv.removeFromTop (150);
-        const int aw = row1.getWidth() / 5;
-        for (int i = 0; i < 5; ++i)
+        // ---- Advanced page: FEEL | VOICE AND INPUT, then PATTERN
         {
-            auto col = row1.removeFromLeft (aw);
-            advCaptions[(size_t) i].setBounds (col.removeFromTop (18));
-            advKnobs[(size_t) i].setBounds (col.withSizeKeepingCentre (110, col.getHeight()));
+            const int feelW = juce::jlimit (560, 720, rowW * 60 / 100);
+            feelPanel = { body.getX(), body.getY(), feelW, panelRowH };
+            voicePanel = { feelPanel.getRight() + gap, body.getY(), rowW - feelW, panelRowH };
+            patternPanel = { body.getX(), feelPanel.getBottom() + gap, body.getWidth(), 96 };
+
+            auto c = content (feelPanel);
+            const int aw = c.getWidth() / 5;
+            for (int i = 0; i < 5; ++i)
+                placeKnob (advCaptions[(size_t) i], advKnobs[(size_t) i], c.removeFromLeft (aw));
+
+            auto v = content (voicePanel);
+            auto os = v.removeFromLeft (v.getWidth() / 2).reduced (4, 0);
+            oversamplingCaption.setBounds (os.removeFromTop (16));
+            oversamplingBox.setBounds (os.withSizeKeepingCentre (juce::jmin (os.getWidth(), 150), 28).translated (0, -6).withX (os.getX()));
+            auto cc = v.reduced (4, 0);
+            slideCCCaption.setBounds (cc.removeFromTop (16));
+            slideCCSwitch.setBounds (cc.withSizeKeepingCentre (juce::jmin (cc.getWidth(), 210), 34).translated (0, -6).withX (cc.getX()));
+
+            auto pc = content (patternPanel).withTrimmedTop (0);
+            lengthCaption.setBounds (pc.removeFromTop (16));
+            lengthSlider.setBounds (pc.removeFromTop (30).withWidth (juce::jmin (pc.getWidth(), 440)));
         }
-        adv.removeFromTop (24);
-        auto row2 = adv.removeFromTop (70);
-        auto c1 = row2.removeFromLeft (aw);
-        oversamplingCaption.setBounds (c1.removeFromTop (18));
-        oversamplingBox.setBounds (c1.withSizeKeepingCentre (120, 28));
-        auto c2 = row2.removeFromLeft (aw * 2);
-        slideCCCaption.setBounds (c2.removeFromTop (18));
-        slideCCSwitch.setBounds (c2.withSizeKeepingCentre (220, 44));
-        auto c3 = row2;
-        lengthCaption.setBounds (c3.removeFromTop (18));
-        lengthSlider.setBounds (c3.withSizeKeepingCentre (std::min (c3.getWidth(), 380), 30));
     }
 
     // ------------------------------------------------------------------ painting
 
-    void Dooblr303Editor::paint (juce::Graphics& g) { g.fillAll (Palette::panelBottom); }
+    void Dooblr303Editor::paint (juce::Graphics& g) { g.fillAll (Palette::background); }
 
     void Dooblr303Editor::paintSurface (juce::Graphics& g)
     {
         const auto b = surface.getLocalBounds().toFloat();
-        juce::ColourGradient metal (Palette::panelTop, 0.0f, 0.0f, Palette::panelBottom, 0.0f, b.getBottom(), false);
-        g.setGradientFill (metal);
-        g.fillAll();
-        // fine brushed lines
-        g.setColour (juce::Colours::white.withAlpha (0.05f));
-        for (float y = 1.0f; y < b.getBottom(); y += 3.0f)
-            g.drawHorizontalLine ((int) y, 0.0f, b.getRight());
+        g.fillAll (Palette::background);
 
-        // Band separators
-        g.setColour (Palette::panelLine);
-        g.drawHorizontalLine (topBand.getBottom(), 0.0f, b.getRight());
-        g.setColour (juce::Colours::white.withAlpha (0.6f));
-        g.drawHorizontalLine (topBand.getBottom() + 1, 0.0f, b.getRight());
-        g.setColour (Palette::panelLine);
-        g.drawVerticalLine (240, 8.0f, (float) topBand.getBottom() - 8.0f);
-        g.drawVerticalLine (surface.getWidth() - 306, 8.0f, (float) topBand.getBottom() - 8.0f);
+        // Header: panel strip, brand bar, 1 px separator
+        g.setColour (Palette::panel);
+        g.fillRect (0, 0, surface.getWidth(), headerH);
+        g.setColour (Palette::accent);
+        g.fillRect (juce::Rectangle<int> (20, 14, 3, headerH - 28));
+        g.setColour (Palette::divider);
+        g.fillRect (0, headerH - 1, surface.getWidth(), 1);
 
-        // Brand (top left and top right)
-        g.setColour (Palette::ink);
-        g.setFont (panelFont (30.0f, true));
-        g.drawText ("dooblr", juce::Rectangle<int> (24, 78, 200, 38), juce::Justification::centredLeft);
-        // Sequencer status (top right): what drives the voice right now
+        const auto panelWithTitle = [&g] (juce::Rectangle<int> r, const juce::String& title)
         {
-            const bool seqOn = proc.apvts.getRawParameterValue (id::seqMode)->load() >= 0.5f;
-            const bool running = proc.isSequencerRunning();
-            const juce::String status = ! seqOn ? "MIDI INPUT"
-                                      : (! running ? "SEQUENCER STOPPED"
-                                      : (proc.isHostDriving() ? "SEQUENCER  HOST SYNC"
-                                      : "SEQUENCER  " + juce::String (proc.apvts.getRawParameterValue (id::tempo)->load(), 1) + " BPM"));
-            auto r = brandArea.reduced (2, 6);
-            drawLed (g, { (float) r.getRight() - 6.0f, (float) r.getCentreY() }, 4.0f, seqOn && running);
-            g.setColour (Palette::ink);
-            g.setFont (panelFont (15.0f, true));
-            g.drawFittedText (status, r.withTrimmedRight (20), juce::Justification::centredRight, 1, 0.7f);
-        }
+            g.setColour (Palette::panel);
+            g.fillRoundedRectangle (r.toFloat(), 6.0f);
+            g.setColour (Palette::textMuted);
+            g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+            g.drawText (title, r.getX() + 14, r.getY() + 8, r.getWidth() - 28, 14, juce::Justification::centredLeft);
+        };
 
         if (page == 1)
         {
-            g.setColour (Palette::frame.withAlpha (0.12f));
-            g.fillRoundedRectangle (advancedArea.toFloat(), 6.0f);
-            g.setColour (Palette::panelLine);
-            g.drawRoundedRectangle (advancedArea.toFloat(), 6.0f, 1.0f);
+            panelWithTitle (feelPanel, "FEEL");
+            panelWithTitle (voicePanel, "VOICE AND INPUT");
+            panelWithTitle (patternPanel, "PATTERN");
             return;
         }
 
-        g.setColour (Palette::panelLine);
-        g.drawHorizontalLine (middleBand.getBottom(), 0.0f, b.getRight());
+        panelWithTitle (soundPanel, "SOUND");
+        panelWithTitle (playbackPanel, "PLAYBACK");
+        panelWithTitle (sequencerPanel, "SEQUENCER");
 
-        // Tempo / Volume scale labels
-        g.setColour (Palette::ink);
-        g.setFont (panelFont (11.0f, true));
-        g.drawText ("SLOW", juce::Rectangle<int> (tempoArea.getX() - 12, tempoArea.getBottom() - 30, 40, 14), juce::Justification::centred);
-        g.drawText ("FAST", juce::Rectangle<int> (tempoArea.getRight() - 28, tempoArea.getBottom() - 30, 40, 14), juce::Justification::centred);
-        g.drawText ("MIN", juce::Rectangle<int> (volumeArea.getX() - 12, volumeArea.getBottom() - 30, 40, 14), juce::Justification::centred);
-        g.drawText ("MAX", juce::Rectangle<int> (volumeArea.getRight() - 28, volumeArea.getBottom() - 30, 40, 14), juce::Justification::centred);
-
-        // Pattern selector numbers around the knob
+        // Sequencer status (what drives the voice right now), with a state dot
         {
-            const auto kb = patternKnob.getBounds().toFloat();
-            const auto c = kb.getCentre();
-            const auto rp = patternKnob.getRotaryParameters();
-            g.setFont (panelFont (12.0f, true));
-            for (int i = 0; i < 8; ++i)
-            {
-                const float a = rp.startAngleRadians + (rp.endAngleRadians - rp.startAngleRadians) * (float) i / 7.0f;
-                const auto p = c.getPointOnCircumference (kb.getWidth() * 0.5f + 12.0f, a);
-                const bool cur = proc.getCurrentPatternIndex() == i;
-                g.setColour (cur ? Palette::orange : Palette::ink);
-                g.drawText (juce::String (i + 1), juce::Rectangle<float> (22.0f, 16.0f).withCentre (p), juce::Justification::centred);
-            }
-        }
-        // Mode positions
-        {
-            const auto kb = modeKnob.getBounds().toFloat();
-            const auto c = kb.getCentre();
-            const auto rp = modeKnob.getRotaryParameters();
             const bool seqOn = proc.apvts.getRawParameterValue (id::seqMode)->load() >= 0.5f;
-            g.setFont (panelFont (12.0f, true));
-            const auto p0 = c.getPointOnCircumference (kb.getWidth() * 0.5f + 14.0f, rp.startAngleRadians);
-            const auto p1 = c.getPointOnCircumference (kb.getWidth() * 0.5f + 14.0f, rp.endAngleRadians);
-            g.setColour (seqOn ? Palette::inkMuted : Palette::orange);
-            g.drawText ("MIDI", juce::Rectangle<float> (40.0f, 16.0f).withCentre (p0.translated (-14.0f, 0.0f)), juce::Justification::centred);
-            g.setColour (seqOn ? Palette::orange : Palette::inkMuted);
-            g.drawText ("SEQ", juce::Rectangle<float> (40.0f, 16.0f).withCentre (p1.translated (12.0f, 0.0f)), juce::Justification::centred);
+            const bool running = proc.isSequencerRunning();
+            auto r = statusArea;
+            g.setColour (seqOn && running ? Palette::accent : Palette::textMuted.withAlpha (0.6f));
+            g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ (float) r.getRight() - 4.0f, (float) r.getCentreY() }));
+            g.setColour (Palette::textPrimary);
+            g.setFont (juce::FontOptions (13.0f));
+            g.drawFittedText (statusText(), r.withTrimmedRight (16), juce::Justification::centredRight, 1, 0.7f);
         }
-
-        // Centre brand block
-        {
-            const int x0 = modeKnobArea.getRight() + 20, x1 = volumeArea.getX() - 20;
-            auto r = juce::Rectangle<int> (x0, middleBand.getY() + 28, x1 - x0, 90);
-            g.setColour (Palette::ink);
-            g.setFont (panelFont (44.0f, true));
-            g.drawFittedText ("dooblr-303", r.removeFromTop (54), juce::Justification::centred, 1, 0.7f);
-            g.drawHorizontalLine (r.getY() + 2, (float) r.getX() + 30.0f, (float) r.getRight() - 30.0f);
-            g.setFont (panelFont (17.0f));
-            g.drawFittedText ("acid bass synthesizer", r.withTrimmedTop (6), juce::Justification::centredTop, 1, 0.7f);
-        }
-
-        // Key section: dark frame with a lighter inner panel
-        g.setColour (Palette::frame);
-        g.fillRoundedRectangle (keySection.toFloat(), 6.0f);
-        g.setColour (Palette::blackStrip);
-        g.fillRect (keyboardArea.withHeight (keyboardArea.getHeight() / 2 - 4).toFloat());
+        juce::ignoreUnused (b);
     }
 }

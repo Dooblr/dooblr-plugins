@@ -1,10 +1,10 @@
 # dooblr-303
 
-A monophonic acid bass synthesizer with the panel's 16-step sequencer, modelled on the classic
-early-80s sequenced bass line synth. JUCE VST3 instrument (category "Instrument Synth"), plugin
+A monophonic acid bass synthesizer with a 16-step sequencer, voiced after the classic early-80s
+sequenced bass line synth and drawn in the dooblr suite look. JUCE VST3 instrument (category "Instrument Synth"), plugin
 code `Db33`, MIDI in, stereo out (the mono voice on both channels), zero latency.
 
-Version 0.1.0. Design notes: `design/plugins/dooblr-303.md` and
+Version 0.1.1. Design notes: `design/plugins/dooblr-303.md` and
 `design/dooblr-design-system.md` §17 dooblr-303 (D3).
 
 No original maker names, logos or model wording appear anywhere (tested over every UI string).
@@ -29,13 +29,23 @@ half-band filter. Reported latency is 0; the IIR decimator delays onsets by abou
 
 ## Playing it
 
-- **MIDI mode** (Mode knob at MIDI): monophonic, last-note priority. Overlapping notes slide
+- **MIDI mode** (Mode switch at MIDI): monophonic, last-note priority. Overlapping notes slide
   (legato, no envelope retrigger); releasing the top key returns to the held one. Velocity at or
   above Accent Threshold (Advanced, default 100) accents the note. With "MIDI slide pedal" on
   (Advanced), CC 65 >= 64 makes every note slide.
-- **Sequencer mode** (Mode knob at SEQ): plays the selected pattern (Pattern knob, 8 slots) in
+- **Sequencer mode** (Mode switch at SEQ): plays the selected pattern (Pattern switch, 8 slots) in
   16ths. While the host transport plays it follows the host tempo and position to the sample;
   with the host stopped, Run / Stop free-runs it at the Tempo knob. MIDI notes still play too.
+
+## Window
+
+Resizable 940x600 .. 2400x1400, default 1080x660, in the suite look (design system section 17):
+a 60 px header (title and version, Main / Advanced, presets, Output); the Main page is a SOUND
+panel (Waveform, Tuning, Cutoff, Resonance, Env Mod, Decay, Accent), a PLAYBACK panel (Mode,
+Tempo, Transpose) and the SEQUENCER panel (Pattern 1-8, the step strip, transport and step keys,
+chromatic keys). Advanced: FEEL (Accent Threshold, Slide Time, Filter Drive, Swing, Gate Length),
+VOICE AND INPUT (Oversampling, MIDI slide pedal) and PATTERN (length). Hover any control for its
+name; double-click a knob to reset it and hold Shift to adjust finely.
 
 ## Editing patterns
 
@@ -43,11 +53,12 @@ The step strip shows the 16 steps of the selected pattern: pitch, octave (Down /
 slide and time (note / tie / rest). Click a column to select a step; drag or scroll the pitch row
 to change the pitch; click the octave / accent / slide / time rows to toggle or cycle them.
 
-The key section works on the selected step: a chromatic key writes that pitch (and plays it while
-held); Down / Up / Accent / Slide toggle the step's flags (their LEDs show the step); Time Mode
-cycles note / tie / rest; Back and Write / Next move the selection. Transpose - / + transposes
-the sequencer by semitones; Pattern Clear empties the selected pattern; Pattern Length is on the
-Advanced page. Patterns are saved with the session.
+The keys under the strip work on the selected step: a chromatic key writes that pitch (and plays
+it while held; the key matching the step's pitch is lit); Down / Up / Accent / Slide toggle the
+step's flags (lit when set); the Time key cycles note / tie / rest; Back and Write / Next move the
+selection. Transpose - / + (in the PLAYBACK panel) transposes the sequencer by semitones; Clear
+empties the selected pattern; Run / Stop starts the free clock; Pattern length is on the Advanced
+page. Patterns are saved with the session.
 
 A slide flag on a step holds the gate into the next step and glides into it if it is a note. A tie
 extends the previous note. Unslid notes close the gate after Gate Length (Advanced, default 50 %).

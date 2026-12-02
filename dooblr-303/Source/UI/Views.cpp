@@ -4,56 +4,176 @@
 
 namespace dooblr303::ui
 {
-    PanelKey::PanelKey (juce::String c, bool dark) : caption (std::move (c)), darkCaption (dark)
+    // ------------------------------------------------------------------ KeyButton
+
+    KeyButton::KeyButton (juce::String c) : caption (std::move (c))
     {
         setRepaintsOnMouseActivity (true);
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle (caption);
     }
 
-    void PanelKey::paint (juce::Graphics& g)
+    void KeyButton::paint (juce::Graphics& g)
     {
-        auto r = getLocalBounds().toFloat();
+        const auto r = getLocalBounds().toFloat().reduced (1.0f);
+        const bool isLit = lit != nullptr && lit();
         const bool isDim = dimmed != nullptr && dimmed();
-        const float captionH = caption.isEmpty() ? 0.0f : std::min (16.0f, r.getHeight() * 0.2f);
-        if (captionH > 0.0f)
-        {
-            auto cr = r.removeFromTop (captionH);
-            g.setColour (darkCaption ? captionColour : Palette::ink);
-            g.setFont (panelFont (std::min (12.0f, captionH * 0.85f), true));
-            g.drawFittedText (caption, cr.toNearestInt(), juce::Justification::centred, 1, 0.6f);
-        }
-        if (ledOn != nullptr)
-        {
-            const float ledH = std::min (14.0f, r.getHeight() * 0.22f);
-            auto lr = r.removeFromTop (ledH);
-            drawLed (g, lr.getCentre(), std::min (3.6f, ledH * 0.3f), ledOn());
-        }
-        auto face = r.reduced (std::max (2.0f, r.getWidth() * 0.12f), 2.0f);
-        drawPanelKey (g, face, down, isMouseOver(), isDim);
-        if (faceText.isNotEmpty())
-        {
-            g.setColour (Palette::ink.withAlpha (isDim ? 0.45f : 0.85f));
-            g.setFont (panelFont (std::min (13.0f, face.getHeight() * 0.32f), true));
-            g.drawFittedText (faceText, face.reduced (2.0f).toNearestInt(), juce::Justification::centred, 2, 0.6f);
-        }
+        const bool hot = isMouseOver() && ! down;
+        const auto base = blackKey ? Palette::background : Palette::panelRaised;
+
+        g.setColour (isLit ? litColour.withAlpha (hot || down ? 1.0f : 0.9f)
+                           : (down ? Palette::divider : (hot ? base.brighter (0.15f) : base)));
+        g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (isLit ? litColour : (blackKey ? Palette::divider.brighter (0.4f) : Palette::divider));
+        g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+
+        const auto text = faceText.isNotEmpty() ? faceText : caption;
+        if (text.isEmpty())
+            return;
+
+        const float alpha = isDim ? 0.45f : 1.0f;
+        g.setColour ((isLit ? Palette::background : (hot || down ? Palette::textPrimary : Palette::textPrimary.withAlpha (0.85f)))
+                         .withMultipliedAlpha (alpha));
+        g.setFont (juce::FontOptions (juce::jlimit (11.0f, 14.0f, r.getHeight() * 0.42f), juce::Font::bold));
+        g.drawFittedText (text, r.reduced (3.0f, 1.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
     }
 
-    void PanelKey::mouseDown (const juce::MouseEvent&)
+    void KeyButton::mouseDown (const juce::MouseEvent&)
     {
         down = true;
         repaint();
         if (onPress) onPress();
     }
 
-    void PanelKey::mouseUp (const juce::MouseEvent&)
+    void KeyButton::mouseUp (const juce::MouseEvent&)
     {
         down = false;
         repaint();
         if (onRelease) onRelease();
     }
 
+    // ------------------------------------------------------------------ SegmentedSwitch
+
+    SegmentedSwitch::SegmentedSwitch (juce::RangedAudioParameter& parameter, juce::StringArray l, juce::Colour c)
+        : labels (std::move (l)), colour (c)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setWantsKeyboardFocus (true);
+        setTitle (parameter.getName (64));
+        setDescription (labels.joinIntoString (" / "));
+        setTooltip (parameter.getName (64));
+        attachment = std::make_unique<juce::ParameterAttachment> (parameter, [this] (float v)
+        {
+            selected = juce::jlimit (0, juce::jmax (0, labels.size() - 1), juce::roundToInt (v));
+            repaint();
+        });
+        attachment->sendInitialUpdate();
+    }
+
+    void SegmentedSwitch::select (int index)
+    {
+        index = juce::jlimit (0, juce::jmax (0, labels.size() - 1), index);
+        if (index == selected)
+            return;
+        selected = index;
+        attachment->setValueAsCompleteGesture ((float) index);
+        repaint();
+    }
+
+    juce::Rectangle<float> SegmentedSwitch::segmentBounds (int index) const
+    {
+        auto track = getLocalBounds().toFloat().reduced (0.5f).reduced (3.0f);
+        const float w = track.getWidth() / (float) juce::jmax (1, labels.size());
+        return { track.getX() + w * (float) index, track.getY(), w, track.getHeight() };
+    }
+
+    int SegmentedSwitch::segmentAt (juce::Point<float> p) const
+    {
+        for (int i = 0; i < labels.size(); ++i)
+            if (segmentBounds (i).expanded (0.0f, 4.0f).contains (p))
+                return i;
+        return -1;
+    }
+
+    void SegmentedSwitch::paint (juce::Graphics& g)
+    {
+        const auto track = getLocalBounds().toFloat().reduced (0.5f);
+        const float radius = juce::jmin (8.0f, 0.3f * track.getHeight());
+        g.setColour (Palette::background);
+        g.fillRoundedRectangle (track, radius);
+        g.setColour (hasKeyboardFocus (true) ? colour.withAlpha (0.9f) : Palette::grid.brighter (0.35f));
+        g.drawRoundedRectangle (track, radius, 1.0f);
+
+        g.setFont (juce::FontOptions (juce::jlimit (11.0f, 15.0f, 0.4f * track.getHeight()), juce::Font::bold));
+        for (int i = 0; i < labels.size(); ++i)
+        {
+            const auto seg = segmentBounds (i);
+            const bool active = i == selected;
+            const bool hot = i == hover && (pressed < 0 || pressed == i);
+            if (active)
+            {
+                g.setColour (colour.withAlpha (hot ? 1.0f : 0.92f));
+                g.fillRoundedRectangle (seg, juce::jmax (1.0f, radius - 2.0f));
+            }
+            else if (hot)
+            {
+                g.setColour (colour.withAlpha (pressed == i ? 0.30f : 0.16f));
+                g.fillRoundedRectangle (seg, juce::jmax (1.0f, radius - 2.0f));
+            }
+            g.setColour (active ? Palette::background : (hot ? Palette::textPrimary : Palette::textMuted.withAlpha (0.7f)));
+            g.drawFittedText (labels[i], seg.reduced (2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.7f);
+        }
+    }
+
+    void SegmentedSwitch::mouseMove (const juce::MouseEvent& e)
+    {
+        const int h = segmentAt (e.position);
+        if (h != hover) { hover = h; repaint(); }
+    }
+
+    void SegmentedSwitch::mouseExit (const juce::MouseEvent&)
+    {
+        if (pressed >= 0) return;
+        hover = -1;
+        repaint();
+    }
+
+    void SegmentedSwitch::mouseDown (const juce::MouseEvent& e)
+    {
+        pressed = segmentAt (e.position);
+        hover = pressed;
+        repaint();
+    }
+
+    void SegmentedSwitch::mouseUp (const juce::MouseEvent& e)
+    {
+        const int was = pressed;
+        pressed = -1;
+        hover = segmentAt (e.position);
+        if (was >= 0 && was == hover)
+            select (was);
+        repaint();
+    }
+
+    bool SegmentedSwitch::keyPressed (const juce::KeyPress& k)
+    {
+        if (k == juce::KeyPress::leftKey)  { select (selected - 1); return true; }
+        if (k == juce::KeyPress::rightKey) { select (selected + 1); return true; }
+        if ((k == juce::KeyPress::spaceKey || k == juce::KeyPress::returnKey) && labels.size() == 2)
+        {
+            select (1 - selected);
+            return true;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ StepGrid
 
-    StepGrid::StepGrid (Dooblr303Processor& p) : processor (p) {}
+    StepGrid::StepGrid (Dooblr303Processor& p) : processor (p)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setTitle ("Step sequencer");
+    }
 
     const char* StepGrid::rowName (int row) noexcept
     {
@@ -76,7 +196,7 @@ namespace dooblr303::ui
 
     juce::Rectangle<float> StepGrid::cell (int step, int row) const
     {
-        auto r = getLocalBounds().toFloat().reduced (6.0f);
+        auto r = getLocalBounds().toFloat().reduced (2.0f);
         r.removeFromLeft (labelWidth());
         const float w = r.getWidth() / (float) seq::numSteps;
         const float h = r.getHeight() / (float) numRows;
@@ -85,7 +205,7 @@ namespace dooblr303::ui
 
     int StepGrid::columnAt (float x) const
     {
-        auto r = getLocalBounds().toFloat().reduced (6.0f);
+        auto r = getLocalBounds().toFloat().reduced (2.0f);
         r.removeFromLeft (labelWidth());
         if (x < r.getX() || x >= r.getRight()) return -1;
         return juce::jlimit (0, seq::numSteps - 1, (int) ((x - r.getX()) / (r.getWidth() / (float) seq::numSteps)));
@@ -93,7 +213,7 @@ namespace dooblr303::ui
 
     int StepGrid::rowAt (float y) const
     {
-        auto r = getLocalBounds().toFloat().reduced (6.0f);
+        auto r = getLocalBounds().toFloat().reduced (2.0f);
         if (y < r.getY() || y >= r.getBottom()) return -1;
         return juce::jlimit (0, numRows - 1, (int) ((y - r.getY()) / (r.getHeight() / (float) numRows)));
     }
@@ -103,60 +223,75 @@ namespace dooblr303::ui
         const int pat = processor.getCurrentPatternIndex();
         const int length = processor.patterns.getLength (pat);
         const int playing = processor.isSequencerRunning() ? processor.getPlayingStep() : -1;
-        auto all = getLocalBounds().toFloat();
+        const auto all = getLocalBounds().toFloat().reduced (2.0f);
 
-        g.setColour (Palette::frame);
-        g.fillRoundedRectangle (all, 5.0f);
-
-        // Row labels
-        auto labels = all.reduced (6.0f).removeFromLeft (labelWidth());
+        // Row labels (uppercase, 10 pt, muted)
+        auto labels = all.withWidth (labelWidth());
         const float rowH = labels.getHeight() / (float) numRows;
-        g.setFont (panelFont (std::min (11.5f, rowH * 0.6f), true));
+        g.setFont (juce::FontOptions (juce::jmin (10.5f, rowH * 0.5f)));
+        g.setColour (Palette::textMuted);
         for (int row = 0; row < numRows; ++row)
-        {
-            g.setColour (row == 0 ? Palette::orange : juce::Colours::white.withAlpha (0.85f));
-            g.drawText (row == 0 ? "PATTERN " + juce::String (pat + 1) : juce::String (rowName (row)),
-                        labels.withY (labels.getY() + rowH * (float) row).withHeight (rowH).reduced (4.0f, 0.0f),
+            g.drawText (rowName (row), labels.withY (labels.getY() + rowH * (float) row).withHeight (rowH).reduced (4.0f, 0.0f),
                         juce::Justification::centredLeft);
-        }
 
         for (int i = 0; i < seq::numSteps; ++i)
         {
             const auto s = processor.patterns.get (pat, i);
             const bool active = i < length;
             const float alpha = active ? 1.0f : 0.35f;
-            const auto col = cell (i, 0).getUnion (cell (i, numRows - 1)).reduced (1.5f, 0.0f);
+            const auto col = cell (i, 0).getUnion (cell (i, numRows - 1)).reduced (2.0f, 0.0f);
 
-            // Column background
-            g.setColour (Palette::keyFace.withAlpha (0.92f * alpha));
-            g.fillRoundedRectangle (col.withTrimmedTop (cell (i, 0).getHeight()), 2.0f);
+            // Column body (below the step number)
+            g.setColour (Palette::panelRaised.withAlpha (alpha));
+            g.fillRoundedRectangle (col.withTrimmedTop (cell (i, 0).getHeight()), 4.0f);
 
-            // Header: step number + play LED
-            auto head = cell (i, 0);
-            g.setColour (Palette::orange.withAlpha (alpha));
-            g.setFont (panelFont (std::min (12.0f, head.getHeight() * 0.62f), true));
-            g.drawText (juce::String (i + 1), head.withTrimmedRight (head.getWidth() * 0.45f), juce::Justification::centredRight);
-            drawLed (g, { head.getRight() - head.getWidth() * 0.25f, head.getCentreY() }, std::min (3.4f, head.getHeight() * 0.2f), i == playing);
+            // Step number; the playing step lights up
+            auto head = cell (i, 0).reduced (2.0f, 2.0f);
+            if (i == playing)
+            {
+                g.setColour (Palette::accent.withAlpha (0.9f));
+                g.fillRoundedRectangle (head, 3.0f);
+            }
+            g.setColour (i == playing ? Palette::background : Palette::textMuted.withAlpha (alpha));
+            g.setFont (juce::FontOptions (juce::jmin (12.0f, head.getHeight() * 0.7f), juce::Font::bold));
+            g.drawText (juce::String (i + 1), head, juce::Justification::centred);
 
             const bool rest = s.time == seq::Time::rest, tie = s.time == seq::Time::tie;
-            g.setColour (Palette::ink.withAlpha (alpha * (rest || tie ? 0.35f : 1.0f)));
-            g.setFont (panelFont (std::min (14.0f, cell (i, 1).getHeight() * 0.72f), true));
+            g.setColour (Palette::textPrimary.withAlpha (alpha * (rest || tie ? 0.35f : 1.0f)));
+            g.setFont (juce::FontOptions (juce::jmin (14.0f, cell (i, 1).getHeight() * 0.6f), juce::Font::bold));
             g.drawText (noteName (s.note), cell (i, 1), juce::Justification::centred);
 
-            g.setColour (Palette::ink.withAlpha (alpha));
-            g.setFont (panelFont (std::min (11.0f, cell (i, 2).getHeight() * 0.62f), true));
+            g.setFont (juce::FontOptions (juce::jmin (10.5f, cell (i, 2).getHeight() * 0.5f), juce::Font::bold));
+            g.setColour ((s.octave != 0 ? Palette::textPrimary : Palette::textMuted).withAlpha (alpha * (s.octave != 0 ? 1.0f : 0.6f)));
             g.drawText (s.octave > 0 ? "UP" : (s.octave < 0 ? "DOWN" : "-"), cell (i, 2), juce::Justification::centred);
 
-            drawLed (g, cell (i, 3).getCentre(), std::min (3.8f, cell (i, 3).getHeight() * 0.24f), s.accent && active);
-            drawLed (g, cell (i, 4).getCentre(), std::min (3.8f, cell (i, 4).getHeight() * 0.24f), s.slide && active);
+            // Accent and slide flags: a filled dot when set, an empty ring when not
+            const auto flag = [&] (int row, bool on, juce::Colour colour)
+            {
+                const auto c = cell (i, row).getCentre();
+                const float rad = juce::jmin (5.0f, cell (i, row).getHeight() * 0.22f);
+                if (on && active)
+                {
+                    g.setColour (colour);
+                    g.fillEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (c));
+                }
+                else
+                {
+                    g.setColour (Palette::divider.withAlpha (alpha));
+                    g.drawEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (c), 1.0f);
+                }
+            };
+            flag (3, s.accent, Palette::dynamic);
+            flag (4, s.slide, bandColour (0));
 
-            g.setColour (Palette::ink.withAlpha (alpha));
+            g.setFont (juce::FontOptions (juce::jmin (10.5f, cell (i, 5).getHeight() * 0.5f), juce::Font::bold));
+            g.setColour ((rest ? Palette::textMuted : (tie ? Palette::spectrum : Palette::textPrimary)).withAlpha (alpha * (rest ? 0.7f : 1.0f)));
             g.drawText (rest ? "REST" : (tie ? "TIE" : "NOTE"), cell (i, 5), juce::Justification::centred);
 
             if (i == selected)
             {
-                g.setColour (Palette::selection);
-                g.drawRoundedRectangle (col.reduced (0.5f), 3.0f, 2.0f);
+                g.setColour (Palette::accent);
+                g.drawRoundedRectangle (col.reduced (0.5f), 4.0f, 1.5f);
             }
         }
     }

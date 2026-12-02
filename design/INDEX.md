@@ -21,7 +21,7 @@ outside the markers are never touched; keep them current with any behaviour chan
 | plugin | version | kind | params | last source change | design file |
 |---|---|---|---|---|---|
 | dooblr-0coast | 0.1.0 | JUCE instrument VST3 | 30 | 2026-11-07 | [design/plugins/dooblr-0coast.md](plugins/dooblr-0coast.md) |
-| dooblr-303 | 0.1.0 | JUCE instrument VST3 | 20 | 2026-12-01 | [design/plugins/dooblr-303.md](plugins/dooblr-303.md) |
+| dooblr-303 | 0.1.1 | JUCE instrument VST3 | 20 | 2026-12-02 | [design/plugins/dooblr-303.md](plugins/dooblr-303.md) |
 | dooblr-bass | 0.1.0 | JUCE instrument VST3 | 46 | 2026-11-03 | [design/plugins/dooblr-bass.md](plugins/dooblr-bass.md) |
 | dooblr-chord-receiver | 0.1.1 | Max for Live MIDI effect that snaps incoming notes to a dooblr-chords harmony bus. | 7 | 2026-11-26 | [design/plugins/dooblr-chord-receiver.md](plugins/dooblr-chord-receiver.md) |
 | dooblr-chords | 0.11.1 | Max for Live MIDI effect that writes chord progressions into Session View clip slots. | 34 | 2026-12-01 | [design/plugins/dooblr-chords.md](plugins/dooblr-chords.md) |

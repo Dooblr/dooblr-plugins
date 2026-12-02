@@ -909,7 +909,7 @@ namespace
         {
             if (auto* l = dynamic_cast<juce::Label*> (c)) texts.add (l->getText());
             if (auto* b = dynamic_cast<juce::Button*> (c)) texts.add (b->getButtonText());
-            if (auto* k = dynamic_cast<ui::PanelKey*> (c)) { texts.add (k->caption); texts.add (k->faceText); }
+            if (auto* k = dynamic_cast<ui::KeyButton*> (c)) { texts.add (k->caption); texts.add (k->faceText); }
             if (auto* cb = dynamic_cast<juce::ComboBox*> (c)) for (int i = 0; i < cb->getNumItems(); ++i) texts.add (cb->getItemText (i));
         }
         for (auto* param : p->getParameters()) texts.add (param->getName (100));
@@ -938,15 +938,73 @@ namespace
                 if (r.getWidth() < 12 || r.getHeight() < 12) ++tiny;
             }
             check (outside == 0 && tiny == 0, "every control fits inside the window at " + std::to_string (w) + "x" + std::to_string (h));
+
+            // Nothing overlaps (design checklist 5): no two visible controls on the surface intersect
+            int overlaps = 0;
+            std::vector<juce::Component*> leaves;
+            for (auto* c : kids)
+                if (c->isVisible() && c->getParentComponent() != nullptr && c->getParentComponent()->getComponentID() == "surface")
+                    leaves.push_back (c);
+            for (size_t a = 0; a < leaves.size(); ++a)
+                for (size_t b2 = a + 1; b2 < leaves.size(); ++b2)
+                    if (leaves[a]->getBounds().intersects (leaves[b2]->getBounds()))
+                    {
+                        ++overlaps;
+                        note ("overlap: " + leaves[a]->getComponentID().toStdString() + " / " + leaves[b2]->getComponentID().toStdString()
+                              + " " + leaves[a]->getBounds().toString().toStdString() + " " + leaves[b2]->getBounds().toString().toStdString());
+                    }
+            check (overlaps == 0 && leaves.size() > 30, "no two controls overlap at " + std::to_string (w) + "x" + std::to_string (h)
+                                                         + " (" + std::to_string (leaves.size()) + " controls)");
             const float scale = editor.getSurfaceScale();
             check (w > 1080 ? scale > 1.0f && scale <= 2.0f : scale <= 1.0f, "surface scale " + fmt (scale, 3));
             snapshot (editor, prefix, "main-" + juce::String (w) + "x" + juce::String (h));
         }
         editor.setSize (1080, 660);
 
-        // Every key has a handler; LEDs follow the selected step
+        // Suite look: version label, header Output slider, segmented switches bound to parameters
+        if (auto* v = dynamic_cast<juce::Label*> (findId (editor, "version")))
+            check (v->getText() == "v" DOOBLR303_PROJECT_VERSION, "version label shows the CMake version v" DOOBLR303_PROJECT_VERSION);
+        else
+            check (false, "version label present");
+        if (auto* outSlider = dynamic_cast<juce::Slider*> (findId (editor, id::volume)))
+        {
+            outSlider->setValue (-6.0, juce::sendNotificationSync);
+            check (std::abs (p->apvts.getRawParameterValue (id::volume)->load() + 6.0f) < 0.11f, "header Output slider drives Volume");
+            outSlider->setValue (0.0, juce::sendNotificationSync);
+        }
+        else
+            check (false, "header Output slider present");
+        {
+            auto* wave = dynamic_cast<ui::SegmentedSwitch*> (findId (editor, id::waveform));
+            auto* mode = dynamic_cast<ui::SegmentedSwitch*> (findId (editor, id::seqMode));
+            auto* pat = dynamic_cast<ui::SegmentedSwitch*> (findId (editor, id::pattern));
+            auto* ccs = dynamic_cast<ui::SegmentedSwitch*> (findId (editor, id::slideCC));
+            check (wave && mode && pat && ccs && pat->getLabels().size() == 8, "Waveform, Mode, Pattern and slide-pedal selectors are segmented switches");
+            if (wave && mode && pat && ccs)
+            {
+                wave->select (1);
+                check (p->apvts.getRawParameterValue (id::waveform)->load() >= 0.5f, "Waveform switch writes the parameter");
+                wave->select (0);
+                mode->select (1);
+                check (p->apvts.getRawParameterValue (id::seqMode)->load() >= 0.5f, "Mode switch writes the parameter");
+                mode->select (0);
+                pat->select (3);
+                check (p->getCurrentPatternIndex() == 3, "Pattern switch selects slot 4");
+                pat->select (0);
+                check (p->getCurrentPatternIndex() == 0, "Pattern switch returns to slot 1");
+                ccs->select (1);
+                check (p->apvts.getRawParameterValue (id::slideCC)->load() >= 0.5f, "Slide pedal switch writes the parameter");
+                ccs->select (0);
+                setParam (*p, id::seqMode, 1.0f);
+                check (mode->getSelected() == 1, "Mode switch follows a host parameter change");
+                setParam (*p, id::seqMode, 0.0f);
+                check (mode->getSelected() == 0, "Mode switch follows the parameter back");
+            }
+        }
+
+        // Every key has a handler; lit state follows the selected step
         for (auto* c : all)
-            if (auto* k = dynamic_cast<ui::PanelKey*> (c))
+            if (auto* k = dynamic_cast<ui::KeyButton*> (c))
                 check (k->onPress != nullptr, "key " + k->getComponentID().toStdString() + " has a handler");
         auto& grid = editor.getStepGrid();
         p->patterns.set (0, 4, seq::Step {});
@@ -954,9 +1012,9 @@ namespace
         editor.pressKey (9);
         auto s = p->patterns.get (0, 4);
         check (s.note == 9 && s.time == seq::Time::note, "pressing A writes A into the selected step");
-        auto* key = dynamic_cast<ui::PanelKey*> (findId (editor, "note_9"));
-        check (key != nullptr && key->ledOn && key->ledOn(), "A key's LED shows the step's pitch");
-        auto press = [&] (const char* cid) { auto* k = dynamic_cast<ui::PanelKey*> (findId (editor, cid)); if (k && k->onPress) k->onPress(); return k; };
+        auto* key = dynamic_cast<ui::KeyButton*> (findId (editor, "note_9"));
+        check (key != nullptr && key->lit && key->lit(), "A key lights for the step's pitch");
+        auto press = [&] (const char* cid) { auto* k = dynamic_cast<ui::KeyButton*> (findId (editor, cid)); if (k && k->onPress) k->onPress(); return k; };
         press ("key_accent"); press ("key_slide"); press ("key_up");
         s = p->patterns.get (0, 4);
         check (s.accent && s.slide && s.octave == 1, "Accent, Slide and Up keys edit the step");
@@ -983,7 +1041,7 @@ namespace
         editor.pressKey (0);
         render (*p, 256);
         check (p->getEngine().isGateOn(), "a key held on the panel sounds");
-        if (auto* k = dynamic_cast<ui::PanelKey*> (findId (editor, "note_0"))) k->onRelease();
+        if (auto* k = dynamic_cast<ui::KeyButton*> (findId (editor, "note_0"))) k->onRelease();
         render (*p, 256);
         check (! p->getEngine().isGateOn(), "releasing the panel key closes the gate");
 

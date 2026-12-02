@@ -4,43 +4,42 @@
 
 namespace dooblr303::ui
 {
-    /** Silver panel palette modelled on the brushed-aluminium front panel. */
+    /** The suite palette (design system section 2.1), unchanged from dooblr-kick / dooblr-q. */
     namespace Palette
     {
-        inline const juce::Colour panelTop    { 0xffd3d5d7 };
-        inline const juce::Colour panelBottom { 0xffb9bbbe };
-        inline const juce::Colour panelLine   { 0xff8e9094 };
-        inline const juce::Colour ink         { 0xff1b1c1e };
-        inline const juce::Colour inkMuted    { 0xff55585c };
-        inline const juce::Colour frame       { 0xff3b3c3f }; // dark frame around the key section
-        inline const juce::Colour keyFace     { 0xffdcdddf };
-        inline const juce::Colour keyShadow   { 0xff8c8e92 };
-        inline const juce::Colour blackStrip  { 0xff2a2b2d };
-        inline const juce::Colour ledOn       { 0xffff3b22 };
-        inline const juce::Colour ledOff      { 0xff74241b };
-        inline const juce::Colour orange      { 0xffe0571f }; // pattern / step numbering
-        inline const juce::Colour knobSkirt   { 0xff2b2c2e };
-        inline const juce::Colour selection   { 0xffe0571f };
+        inline const juce::Colour background  { 0xff16181c };
+        inline const juce::Colour panel       { 0xff1d2026 };
+        inline const juce::Colour panelRaised { 0xff252931 };
+        inline const juce::Colour divider     { 0xff2c3038 };
+        inline const juce::Colour grid        { 0xff262a31 };
+        inline const juce::Colour textPrimary { 0xffe6e8eb };
+        inline const juce::Colour textMuted   { 0xff8a919c };
+        inline const juce::Colour accent      { 0xff5fb3a1 };
+        inline const juce::Colour dynamic     { 0xffd9a35b };
+        inline const juce::Colour spectrum    { 0xff9fb4c8 };
+        inline const juce::Colour frozen      { 0xffe58fc0 };
     }
 
-    juce::Font panelFont (float height, bool bold = false);
-    void drawLed (juce::Graphics&, juce::Point<float> centre, float radius, bool on);
-    void drawPanelKey (juce::Graphics&, juce::Rectangle<float> r, bool down, bool highlighted, bool dimmed = false);
+    /** Colour used to identify a band / layer (section 2.2). */
+    juce::Colour bandColour (int bandIndex);
 
-    /** Knurled black skirt with tick marks and a chrome cap with a pointer, as on the panel. */
-    class PanelLookAndFeel final : public juce::LookAndFeel_V4
+    /** Flat, understated look for knobs, buttons, combo boxes and sliders (section 2.9). */
+    class DooblrLookAndFeel final : public juce::LookAndFeel_V4
     {
     public:
-        PanelLookAndFeel();
-        void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float pos,
-                               float startAngle, float endAngle, juce::Slider&) override;
+        DooblrLookAndFeel();
+
+        void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height, float sliderPosProportional,
+                               float rotaryStartAngle, float rotaryEndAngle, juce::Slider&) override;
+
         void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
-        void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
-        juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
-        juce::Label* createSliderTextBox (juce::Slider&) override;
+
+        /** Horizontal sliders (the header Output slider, the Pattern Length slider): a thin groove
+            filled in accent @ 0.7 and a round thumb. Other linear styles use the default look. */
         void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos, float minSliderPos,
                                float maxSliderPos, juce::Slider::SliderStyle, juce::Slider&) override;
-        juce::Font getComboBoxFont (juce::ComboBox&) override { return panelFont (13.0f); }
-        juce::Font getPopupMenuFont() override { return panelFont (14.0f); }
+
+        /** Value boxes squeeze long readouts rather than truncating them. */
+        juce::Label* createSliderTextBox (juce::Slider&) override;
     };
 }

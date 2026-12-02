@@ -12,6 +12,16 @@ Read `design/INDEX.md` first. This file has two parts:
 - Spec and decisions: `design/dooblr-design-system.md` §17 dooblr-303 (D3).
 - `dooblr-303/README.md` (engine table, how to play and edit patterns).
 - As-built: `~/Dropbox/grok_plugin_design_files/dooblr-303.md`.
+- **UI (0.1.1):** the editor follows the suite look and feel (design system §17, which only uses
+  existing tokens). 0.1.0 was a hardware-panel lookalike (silver gradient, LEDs, knurled knobs,
+  local palette); that is gone. Structure: 60 px header (title + `version` label, Main / Advanced,
+  presets, Output = Volume); Main = SOUND | PLAYBACK panels over the SEQUENCER panel; Advanced =
+  FEEL | VOICE AND INPUT over PATTERN. Waveform, Mode, Pattern and the slide pedal are
+  `ui::SegmentedSwitch` (ParameterAttachment, one gesture per click); flat `ui::KeyButton`s replace
+  the push keys and LEDs ("lit" = accent fill). `ui::StepGrid` draws the 16 steps in suite colours.
+  No hint text on the strip. The component IDs of the keys, `steps`, `pattern_length`, `presets`
+  and every parameter ID are unchanged. Parameter IDs, DSP and presets are untouched in 0.1.1.
+- **Known UI gaps (0.1.1):** no Cmd-Z undo (patterns are not parameters); 30 Hz timer repaint.
 - **Reference material is never in the repo:** the schematics, PCB layout and panel photo Dan
   supplied are third-party material (the repo is public). `.gitignore` blocks images and audio in
   the plugin folder. No original maker / model wording in any UI string (tested).
@@ -44,7 +54,7 @@ Read `design/INDEX.md` first. This file has two parts:
 - **State:** APVTS tree + a `patterns` child (p0..p7 = "len:hex,..."), `stateVersion` 1.
 - **Deferred from 0.1:** pitch bend, pattern copy / paste and chaining (track mode), per-step
   gate length, the original's tap-write and pattern-group workflow, CV / gate jacks, AU.
-- **Known limits (0.1.0):** analytic model, not a component-level SPICE match; the accent sweep,
+- **Known limits (0.1.x):** analytic model, not a component-level SPICE match; the accent sweep,
   makeup gain and feedback high-pass were tuned by measurement, not against a hardware unit;
   the 2x / 4x IIR decimator delays onsets by ~1 sample (reported latency stays 0); oversampling
   changes reset the decimator (a tiny discontinuity if switched while playing).
@@ -53,9 +63,9 @@ Read `design/INDEX.md` first. This file has two parts:
 ## Generated map
 
 - Kind: JUCE instrument VST3 (target `Dooblr303`, product "dooblr-303", code Db33)
-- Version: 0.1.0
-- Last source change: 2026-12-01
-- Source tree: `fff6be844f51` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-303`)
+- Version: 0.1.1
+- Last source change: 2026-12-02
+- Source tree: `736a1fdc5af3` (stale check: compare with `git rev-parse --short=12 HEAD:dooblr-303`)
 - Window: resize limits 940x600..2400x1400; default size 1080x660
 - Build/test: `dooblr-303/scripts/build.sh` (build dir `~/dooblr-build/303-build`), runs the tests, then installs the VST3 to `/Library/Audio/Plug-Ins/VST3`
 - Build/test: target `Dooblr303Tests` (Tests/CMakeLists.txt)
@@ -99,11 +109,11 @@ Read `design/INDEX.md` first. This file has two parts:
 | `Source/DSP/Ladder.h` | The 4-pole diode / transistor ladder VCF (Q13..Q18 on the main board), as a linear state-space model... [Ladder] |
 | `Source/DSP/Sequencer.h` | One step of the panel's step sequencer: pitch (C..C'), octave Down / Up, Accent, Slide, and the Time mode... [Step, PatternBank, Event, BlockSettings, ...] |
 | `Source/Parameters.{h,cpp}` | State-tree version written with every saved state. |
-| `Source/PluginEditor.{h,cpp}` | The front panel: knob row, Tempo / Pattern / Mode / Volume, the 16-step strip and the key section; plus an... [Dooblr303Editor, Surface] |
+| `Source/PluginEditor.{h,cpp}` | The editor, in the dooblr suite look: a 60 px header (title, Main / Advanced, presets, Output), then on... [Dooblr303Editor, Surface] |
 | `Source/PluginProcessor.{h,cpp}` | dooblr-303: monophonic acid bass synth with the panel's 16-step sequencer. [Dooblr303Processor] |
 | `Source/Presets.{h,cpp}` | The program the default parameter values correspond to ("Sound: Init Saw"). [Preset] |
-| `Source/UI/Theme.{h,cpp}` | Silver panel palette modelled on the brushed-aluminium front panel. [PanelLookAndFeel] |
-| `Source/UI/Views.{h,cpp}` | A panel push key with a caption and a red LED above it (the key section's buttons). [PanelKey, StepGrid] |
+| `Source/UI/Theme.{h,cpp}` | The suite palette (design system section 2.1), unchanged from dooblr-kick / dooblr-q. [DooblrLookAndFeel] |
+| `Source/UI/Views.{h,cpp}` | A flat suite button (panelRaised, 1 px divider outline). [KeyButton, SegmentedSwitch, StepGrid] |
 | `Tests/CMakeLists.txt` | CMake build: Dooblr303Tests |
 | `Tests/Tests303.cpp` | dooblr-303 console tests: the real engine, ladder, sequencer, processor and editor. |
 | `Tools/LoadCheck/CMakeLists.txt` | CMake build: Dooblr303LoadCheck |
@@ -115,8 +125,9 @@ Read `design/INDEX.md` first. This file has two parts:
 
 - `Dooblr303Editor` : AudioProcessorEditor, Timer (PluginEditor.h)
 - `Surface` : Component (PluginEditor.h)
-- `PanelLookAndFeel` : LookAndFeel_V4 (Theme.h)
-- `PanelKey` : Component (Views.h)
+- `DooblrLookAndFeel` : LookAndFeel_V4 (Theme.h)
+- `KeyButton` : Component (Views.h)
+- `SegmentedSwitch` : Component (Views.h)
 - `StepGrid` : Component (Views.h)
 
 ### Tests
