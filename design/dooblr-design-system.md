@@ -1157,6 +1157,7 @@ Read from **dooblr-303 0.1.1** (`D3:` = `dooblr-303/Source`). A monophonic acid 
 
 ## 18. Changelog
 
+- **2026-12-06**: installer 0.1.6: suite adds dooblr-303 (VST3 instrument); dooblr-soothe ships 0.1.5. Additive; no suite token change.
 - **2026-12-06**: Added §12.7 Sidechain mode switch and sidechain bus (S = dooblr-soothe 0.1.5: KEY | DUCK SegmentedToggle in the left column, SC gain dimmed outside Duck, bus enabled by default as in dooblr-sidechain, signal-based "no sidechain" fallback, older sessions load the new mode at its default). Additive only; existing tokens only (`dynamic`); no existing rule, token name or value changed; no section renumbered; no JSON change.
 
 - **2026-12-02**: §17 dooblr-303 rewritten for 0.1.1: the skeuomorphic silver panel is replaced by the standard suite look (60 px header, panels, SegmentedToggle mode switches, flat keys, step strip in suite colours). The plugin-local panel colours are gone, so §17 now uses only existing tokens. No suite token, rule or JSON value changed. §17 is renumbered with the other plugin sections when the open PRs merge (expected §20 dooblr-303, §21 Changelog).
