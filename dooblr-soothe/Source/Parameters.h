@@ -15,7 +15,7 @@ namespace dooblrsoothe::params
     inline constexpr int numBands = 8;
 
     /** Parameter IDs. Append-only: never rename or reorder (hosts store automation by ID).
-        Every ID below was added in 0.1.0. */
+        Every ID below was added in 0.1.0 unless marked otherwise. */
     namespace id
     {
         // Detection
@@ -43,6 +43,10 @@ namespace dooblrsoothe::params
         inline constexpr const char* sidechain   = "sidechain";
         inline constexpr const char* quality     = "quality";     // Standard | High | Ultra
         inline constexpr const char* listenBand  = "listenBand";  // Off, Band 1 .. Band 8
+
+        // Added in 0.1.5 (appended after the band parameters).
+        inline constexpr const char* scMode      = "scMode";      // Key | Duck: what the sidechain does
+        inline constexpr const char* scGain      = "scGain";      // sidechain gain into the duck detector, dB
     }
 
     /** Depth-curve band parameter IDs: "b1Active", "b1Shape", "b1Freq", "b1Gain", "b1Q", ... */
@@ -63,6 +67,8 @@ namespace dooblrsoothe::params
     inline bool shapeUsesGain (Shape s) noexcept { return s == Shape::bell || s == Shape::lowShelf || s == Shape::highShelf || s == Shape::bandPass; }
 
     juce::StringArray qualityNames();
+    juce::StringArray sidechainModeNames();
+    enum class SidechainMode { key = 0, duck };
 
     /** The parameter layout, in the order hosts list it. */
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

@@ -1,6 +1,23 @@
 # dooblr-soothe roadmap
 
-## 0.1.3 (now)
+## 0.1.5 (now)
+
+(0.1.4 is taken by the unmerged VST3 preset-paths change, commit 3c14a27; 0.1.5 follows
+0.1.3 on main so the two never share a version.)
+
+- Sidechain **Duck** mode: the input is cut spectrally wherever the sidechain (another
+  instrument) has energy. Sidechain mode **Key / Duck** (left column, appended `scMode`,
+  default Key) and **SC gain** (Advanced, appended `scGain`, -24..+24 dB, default 0).
+  Shaping, Amount, Soft / Hard, Attack / Release, Max Cut and the weighting curve apply.
+- The sidechain bus is enabled by default (stereo or mono), as in dooblr-sidechain, so
+  hosts such as Live list it. Key mode falls back to the input while the sidechain is
+  silent, so a session with SC on but nothing routed sounds as before.
+- Sessions without the new parameters load them at their defaults (Key, 0 dB).
+- New tests: bus layouts, duck at / away from the key frequency, controls shaping the duck,
+  Delta, SC off unchanged, silent / missing / NaN sidechain, session compatibility, editor
+  dimming.
+
+## 0.1.3
 
 - Calmer analyzer by default: the drawn spectrum and reduction follow the analysis with
   rise / fall ballistics (Medium: 100 ms rise, 800 ms fall to 90 %), timed from the real
@@ -41,7 +58,7 @@
 
 ## Next
 
-- Verify in Ableton Live and another VST3 host: sidechain routing, latency compensation,
+- Verify in Ableton Live and another VST3 host: sidechain routing (Key and Duck), latency compensation,
   automation of Quality (latency changes mid-session), CPU at small buffer sizes.
 - AU build.
 - Optional low-latency mode (shorter window with a minimum-phase-like smoothing).

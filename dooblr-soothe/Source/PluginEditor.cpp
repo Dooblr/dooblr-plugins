@@ -48,6 +48,7 @@ namespace dooblrsoothe
           state (p.getState()),
           outputMeter (&p.getPeakTap()),
           modeToggle (p.getState(), id::mode, { "SOFT", "HARD" }, Palette::accent),
+          scModeToggle (p.getState(), id::scMode, { "KEY", "DUCK" }, Palette::dynamic),
           graph (p)
     {
         setLookAndFeel (&lookAndFeel);
@@ -67,8 +68,10 @@ namespace dooblrsoothe
         styleLabel (listenCaption, "Band", 11.0f, Palette::textMuted, juce::Justification::centredLeft, true);
         styleLabel (amountCaption, "AMOUNT", 13.0f, Palette::textPrimary, juce::Justification::centred, true);
         styleLabel (sharpnessCaption, "SHARPNESS", 11.0f, Palette::textMuted, juce::Justification::centred, true);
+        styleLabel (scCaption, "SIDECHAIN", 11.0f, Palette::textMuted, juce::Justification::centredLeft, true);
+        scCaption.setComponentID ("scCaption");
 
-        for (auto* label : { &titleLabel, &subtitleLabel, &statusLabel, &latencyLabel, &listenCaption, &amountCaption, &sharpnessCaption })
+        for (auto* label : { &titleLabel, &subtitleLabel, &statusLabel, &latencyLabel, &listenCaption, &amountCaption, &sharpnessCaption, &scCaption })
             addAndMakeVisible (label);
 
         // Hero Amount knob (the depth parameter) and Sharpness, each with a value box below.
@@ -159,7 +162,7 @@ namespace dooblrsoothe
         advancedButton.setColour (juce::TextButton::buttonOnColourId, Palette::accent.withAlpha (0.45f));
         advancedButton.onClick = [this] { setAdvancedShown (! advancedShown); };
 
-        for (juce::Component* c : { (juce::Component*) &modeToggle, (juce::Component*) &sidechainButton, (juce::Component*) &deltaButton,
+        for (juce::Component* c : { (juce::Component*) &modeToggle, (juce::Component*) &scModeToggle, (juce::Component*) &sidechainButton, (juce::Component*) &deltaButton,
                                     (juce::Component*) &bypassButton, (juce::Component*) &undoButton, (juce::Component*) &redoButton,
                                     (juce::Component*) &presetPrev, (juce::Component*) &presetBox, (juce::Component*) &presetNext,
                                     (juce::Component*) &presetMenu, (juce::Component*) &compareA, (juce::Component*) &compareB,
@@ -170,7 +173,8 @@ namespace dooblrsoothe
         // Bottom row, Advanced view.
         advancedPanel = std::make_unique<ui::ControlPanel> (state, "ADVANCED", Palette::dynamic, std::vector<Spec> {
             { id::selectivity, "Selectivity" }, { id::attack, "Attack" }, { id::release, "Release" }, { id::maxCut, "Max cut" },
-            { id::wetTrim, "Wet trim" }, { id::mix, "Mix" }, { id::output, "Output" }, { id::quality, "Quality", Kind::combo, 112 } });
+            { id::wetTrim, "Wet trim" }, { id::mix, "Mix" }, { id::output, "Output" }, { id::scGain, "SC gain" },
+            { id::quality, "Quality", Kind::combo, 112 } });
         if (auto* quality = dynamic_cast<juce::ComboBox*> (advancedPanel->findControl (id::quality)))
             quality->setTooltip ("FFT resolution: higher quality resolves lows better, with more latency and CPU");
 
@@ -329,7 +333,7 @@ namespace dooblrsoothe
             return panel->findControl (pid);
 
         for (auto* c : { (juce::Component*) &amountKnob, (juce::Component*) &sharpnessKnob, (juce::Component*) &stripSliders[0],
-                         (juce::Component*) &stripSliders[1], (juce::Component*) &stripSliders[2], (juce::Component*) &modeToggle,
+                         (juce::Component*) &stripSliders[1], (juce::Component*) &stripSliders[2], (juce::Component*) &modeToggle, (juce::Component*) &scModeToggle,
                          (juce::Component*) &sidechainButton, (juce::Component*) &deltaButton, (juce::Component*) &bypassButton,
                          (juce::Component*) &listenButton })
             if (c->getComponentID() == pid)
@@ -383,9 +387,35 @@ namespace dooblrsoothe
         ui::setDimmed (listenButton, valueOf (state, params::bandActive (selectedBand)) < 0.5f);
 
         const auto connected = processor.isSidechainConnected();
+        const auto scOn = valueOf (state, id::sidechain) > 0.5f;
+        const auto duck = juce::roundToInt (valueOf (state, id::scMode)) == (int) params::SidechainMode::duck;
+        const auto signal = processor.isSidechainSignalPresent();
         ui::setDimmed (sidechainButton, ! connected);
-        sidechainButton.setTooltip (connected ? "Sidechain: detect resonances on the sidechain input, process the main input"
-                                              : "Sidechain: no sidechain input is routed in the host, so detection uses the main input");
+        juce::String scTip;
+        if (! connected)
+            scTip = duck ? "Sidechain: the host has the sidechain input turned off, so Duck has nothing to follow (no reduction)"
+                         : "Sidechain: the host has the sidechain input turned off, so detection uses the main input";
+        else if (scOn && ! signal)
+            scTip = duck ? "Sidechain: on, but no signal arrives on the sidechain input (route a track to it), so nothing is ducked"
+                         : "Sidechain: on, but no signal arrives on the sidechain input (route a track to it), so detection uses the main input";
+        else
+            scTip = duck ? "Sidechain: duck the main input wherever the sidechain track has energy"
+                         : "Sidechain: detect resonances on the sidechain input, process the main input";
+        sidechainButton.setTooltip (scTip);
+
+        // Sidechain Mode only matters with SC on; SC gain only in Duck. Dim (never hide) and say why.
+        ui::setDimmed (scModeToggle, ! scOn);
+        ui::setDimmed (scCaption, ! scOn);
+        scModeToggle.setTooltip (juce::String ("Sidechain mode: Key finds resonances in the sidechain and cuts them from the input; "
+                                               "Duck cuts the input where the sidechain has energy")
+                                 + (scOn ? "" : " (turn SC on to use the sidechain)"));
+        if (auto* scGain = advancedPanel->findControl (id::scGain))
+        {
+            ui::setDimmed (*scGain, ! (scOn && duck));
+            if (auto* knob = dynamic_cast<juce::Slider*> (scGain))
+                knob->setTooltip (juce::String ("SC gain: sidechain level into the Duck detector (more ducks harder)")
+                                  + (scOn && duck ? "" : " (used only with SC on in Duck mode)"));
+        }
         ui::setDimmed (stripSliders[1], processor.getMainBusNumOutputChannels() < 2);
         ui::setDimmed (stripSliders[2], processor.getMainBusNumOutputChannels() < 2);
         updateCompareButtons();
@@ -589,6 +619,10 @@ namespace dooblrsoothe
             col.removeFromTop (12);
             modeToggle.setBounds (col.removeFromTop (32));
             col.removeFromTop (18);
+            scCaption.setBounds (col.removeFromTop (16));
+            col.removeFromTop (4);
+            scModeToggle.setBounds (col.removeFromTop (32));
+            col.removeFromTop (14);
 
             statusLabel.setBounds (col.removeFromBottom (16));
             latencyLabel.setBounds (col.removeFromBottom (16));
