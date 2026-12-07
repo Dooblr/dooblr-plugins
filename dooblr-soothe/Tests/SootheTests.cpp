@@ -110,6 +110,18 @@ namespace
         return p;
     }
 
+    /** A processor with the sidechain bus set to the given layout (disabled, mono or stereo). */
+    std::unique_ptr<Processor> makeSidechainLayout (const juce::AudioChannelSet& sc, double rate = defaultRate, int block = defaultBlock)
+    {
+        auto p = std::make_unique<Processor>();
+        auto layout = p->getBusesLayout();
+        layout.inputBuses.getReference (1) = sc;
+        check (p->setBusesLayout (layout), "sidechain layout " + sc.getDescription().toStdString() + " is accepted");
+        p->setRateAndBufferSizeDetails (rate, block);
+        p->prepareToPlay (rate, block);
+        return p;
+    }
+
     juce::RangedAudioParameter* param (Processor& p, const juce::String& pid)
     {
         auto* q = p.getState().getParameter (pid);
@@ -373,10 +385,10 @@ namespace
         check (p->getName() == "dooblr-soothe", "name is dooblr-soothe (got " + p->getName().toStdString() + ")");
         check (JucePlugin_IsSynth == 0 && ! p->acceptsMidi() && ! p->producesMidi() && ! p->isMidiEffect(), "an audio effect without MIDI");
         check (p->getMainBusNumInputChannels() == 2 && p->getMainBusNumOutputChannels() == 2, "stereo in / out by default");
-        check (p->getBusCount (true) == 2 && p->getBus (true, 1) != nullptr && ! p->getBus (true, 1)->isEnabled(), "a sidechain input bus, off by default");
+        check (p->getBusCount (true) == 2 && p->getBus (true, 1) != nullptr && p->getBus (true, 1)->isEnabled(), "a sidechain input bus, enabled by default (as dooblr-sidechain, so hosts offer it)");
         check (p->hasEditor(), "has an editor");
         check (juce::String (JucePlugin_VersionString) == DOOBLRSOOTHE_PROJECT_VERSION, "version string matches the project version");
-        check (juce::String (JucePlugin_VersionString) == "0.1.3", "version 0.1.3");
+        check (juce::String (JucePlugin_VersionString) == "0.1.5", "version 0.1.5");
         check (p->getBypassParameter() == p->getState().getParameter (id::bypass), "Bypass is the host bypass parameter");
 
         auto layout = p->getBusesLayout();
@@ -630,10 +642,220 @@ namespace
 
         auto unplugged = makeProcessor();
         set (*unplugged, id::sidechain, 1.0f);
-        check (! unplugged->isSidechainConnected(), "no sidechain bus: not connected");
         const auto outUnplugged = render (*unplugged, main);
         check (maxDiff (outUnplugged, render (*makeProcessor(), main)) < 1.0e-6, "Sidechain on without a key falls back to the input");
+
+        // 0.1.5: the bus is enabled by default, so "no key" can also be a host-disabled bus.
+        auto disabled = makeSidechainLayout (juce::AudioChannelSet::disabled());
+        set (*disabled, id::sidechain, 1.0f);
+        check (! disabled->isSidechainConnected(), "no sidechain bus: not connected");
+        check (maxDiff (render (*disabled, main), render (*makeProcessor(), main)) < 1.0e-6, "Sidechain on with the bus disabled falls back to the input");
         note ("sidechain key: " + db (cutOn) + " cut at 2 kHz (off: " + db (cutOff) + ")");
+    }
+
+    void testSidechainBuses()
+    {
+        auto p = makeProcessor();
+        auto layout = p->getBusesLayout();
+        for (const auto& [set, name] : { std::pair<juce::AudioChannelSet, const char*> { juce::AudioChannelSet::disabled(), "no sidechain" },
+                                         { juce::AudioChannelSet::mono(), "a mono sidechain" },
+                                         { juce::AudioChannelSet::stereo(), "a stereo sidechain" } })
+        {
+            layout.inputBuses.getReference (1) = set;
+            check (p->checkBusesLayoutSupported (layout), std::string ("the bus layout accepts ") + name);
+            layout.inputBuses.getReference (0) = juce::AudioChannelSet::mono();
+            layout.outputBuses.getReference (0) = juce::AudioChannelSet::mono();
+            check (p->checkBusesLayoutSupported (layout), std::string ("mono in / out with ") + name);
+            layout.inputBuses.getReference (0) = juce::AudioChannelSet::stereo();
+            layout.outputBuses.getReference (0) = juce::AudioChannelSet::stereo();
+        }
+        layout.inputBuses.getReference (1) = juce::AudioChannelSet::create5point1();
+        check (! p->checkBusesLayoutSupported (layout), "a 5.1 sidechain is refused");
+
+        // A mono sidechain ducks both channels of a stereo input.
+        const auto n = (size_t) (3.0 * defaultRate);
+        const Stereo main (noise (n, 0.1f, 141), noise (n, 0.1f, 142));
+        Stereo key (n);
+        addSine (key.l, defaultRate, 2000.0, 0.5f);
+        auto mono = makeSidechainLayout (juce::AudioChannelSet::mono());
+        check (mono->isSidechainConnected(), "a mono sidechain reports connected");
+        set (*mono, id::sidechain, 1.0f);
+        set (*mono, id::scMode, (float) SidechainMode::duck);
+        const auto out = render (*mono, main, &key);
+        const auto latency = mono->getLatencySamples();
+        const auto cutL = -bandChangeDb (main.l, out.l, latency, defaultRate, 1975.0, 2025.0);
+        const auto cutR = -bandChangeDb (main.r, out.r, latency, defaultRate, 1975.0, 2025.0);
+        check (cutL > 6.0 && cutR > 6.0, "a mono sidechain ducks both channels at 2 kHz (" + db (cutL) + ", " + db (cutR) + ")");
+    }
+
+    void testSidechainDuck()
+    {
+        const auto n = (size_t) (3.0 * defaultRate);
+        const Stereo main (noise (n, 0.1f, 151), noise (n, 0.1f, 152));
+        Stereo key (n);
+        addSine (key.l, defaultRate, 2000.0, 0.5f);
+        addSine (key.r, defaultRate, 2000.0, 0.5f);
+
+        const auto duckWith = [&] (float gainDb, std::initializer_list<std::pair<juce::String, float>> extra = {})
+        {
+            auto p = makeProcessor (defaultRate, defaultBlock, true);
+            set (*p, id::sidechain, 1.0f);
+            set (*p, id::scMode, (float) SidechainMode::duck);
+            set (*p, id::scGain, gainDb);
+            for (auto& [pid, v] : extra) set (*p, pid, v);
+            reprepare (*p);
+            return std::make_pair (render (*p, main, &key), p->getLatencySamples());
+        };
+
+        const auto [out, latency] = duckWith (0.0f);
+        const auto at = [&] (const Stereo& o, double lo, double hi) { return -bandChangeDb (main.l, o.l, latency, defaultRate, lo, hi); };
+        const auto cut2k = at (out, 1975.0, 2025.0), cut200 = at (out, 180.0, 220.0), cut8k = at (out, 7800.0, 8200.0);
+        check (cut2k > 6.0, "Duck: a 2 kHz sidechain tone ducks the input at 2 kHz (" + db (cut2k) + ")");
+        check (std::abs (cut200) < 1.0 && std::abs (cut8k) < 1.0, "Duck: far from 2 kHz the input is untouched (200 Hz " + db (cut200) + ", 8 kHz " + db (cut8k) + ")");
+        check (finiteAndNormal (out.l) && finiteAndNormal (out.r), "Duck: output finite, no denormals");
+
+        // The usual controls still shape it.
+        const auto [louder, l1] = duckWith (12.0f);
+        check (at (louder, 1975.0, 2025.0) > cut2k + 1.0, "SC gain +12 dB ducks harder (" + db (at (louder, 1975.0, 2025.0)) + ")");
+        const auto [deeper, l2] = duckWith (0.0f, { { id::depth, 90.0f } });
+        check (at (deeper, 1975.0, 2025.0) > cut2k + 3.0, "more Amount ducks harder (" + db (at (deeper, 1975.0, 2025.0)) + ")");
+        const auto [hard, l3] = duckWith (0.0f, { { id::mode, 1.0f } });
+        check (at (hard, 1975.0, 2025.0) > cut2k + 0.5, "Hard ducks harder than Soft (" + db (at (hard, 1975.0, 2025.0)) + ")");
+        const auto [capped, l4] = duckWith (24.0f, { { id::depth, 100.0f }, { id::maxCut, 6.0f } });
+        check (at (capped, 1975.0, 2025.0) < 7.5, "Max Cut limits the duck (" + db (at (capped, 1975.0, 2025.0)) + ")");
+        const auto [outOfRange, l5] = duckWith (0.0f, { { bandActive (3), 1.0f }, { bandShape (3), (float) (int) Shape::lowCut }, { bandFreq (3), 5000.0f } });
+        check (std::abs (at (outOfRange, 1975.0, 2025.0)) < 1.5, "a low cut at 5 kHz in the depth curve keeps 2 kHz out of the duck ("
+               + db (at (outOfRange, 1975.0, 2025.0)) + ")");
+
+        // Delta: what the duck removes.
+        const auto [delta, l6] = duckWith (0.0f, { { id::delta, 1.0f } });
+        double err = 0.0;
+        for (size_t i = (size_t) defaultRate; i < n - (size_t) latency; ++i)
+            err = std::max (err, (double) std::abs ((main.l[i] - out.l[i + (size_t) latency]) - delta.l[i + (size_t) latency]));
+        check (err < 1.0e-4, "Duck: Delta = input - output (" + fmt (err, 7) + ")");
+
+        // With the Sidechain switch off, Duck settings change nothing.
+        auto off = makeProcessor (defaultRate, defaultBlock, true);
+        set (*off, id::scMode, (float) SidechainMode::duck);
+        set (*off, id::scGain, 24.0f);
+        const auto outOff = render (*off, main, &key);
+        check (maxDiff (outOff, render (*makeProcessor (defaultRate, defaultBlock, true), main, &key)) < 1.0e-7,
+               "with Sidechain off, the output is unchanged by Duck / SC gain");
+
+        // The display shows the duck as reduction around 2 kHz.
+        auto shown = makeProcessor (defaultRate, defaultBlock, true);
+        set (*shown, id::sidechain, 1.0f);
+        set (*shown, id::scMode, (float) SidechainMode::duck);
+        render (*shown, main, &key);
+        const auto* r = shown->getEngine().getReduction (0);
+        const auto binHz = defaultRate / shown->getEngine().getFftSize();
+        const auto bin = [&] (double f) { return (int) std::lround (f / binHz); };
+        check (r[bin (2000.0)] > 6.0f && r[bin (8000.0)] < 0.5f, "the engine reports the duck as reduction at 2 kHz (" + db (r[bin (2000.0)]) + ") and none at 8 kHz");
+
+        // Editor: Sidechain Mode and SC gain are live in Duck, dimmed (not hidden) otherwise.
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> base (shown->createEditor());
+            auto* editor = dynamic_cast<Editor*> (base.get());
+            check (editor != nullptr, "Duck: the editor opens");
+            if (editor != nullptr)
+            {
+                editor->setSize (1080, 660);
+                editor->refresh();
+                auto* modeControl = editor->findControl (id::scMode);
+                auto* gainControl = editor->findControl (id::scGain);
+                check (modeControl != nullptr && modeControl->isVisible() && ! ui::isDimmed (*modeControl), "Duck: the KEY / DUCK toggle is on show and live");
+                check (gainControl != nullptr && ! ui::isDimmed (*gainControl), "Duck: SC gain is live");
+                editor->getGraph().poll();
+                saveSnapshot (*editor, "-1080x660-duck");
+                editor->setAdvancedShown (true);
+                editor->refresh();
+                saveSnapshot (*editor, "-1080x660-duck-advanced");
+                set (*shown, id::scMode, (float) SidechainMode::key);
+                editor->refresh();
+                check (gainControl != nullptr && ui::isDimmed (*gainControl) && gainControl->isVisible(), "Key: SC gain is dimmed, not hidden");
+                set (*shown, id::sidechain, 0.0f);
+                editor->refresh();
+                check (modeControl != nullptr && ui::isDimmed (*modeControl) && modeControl->isVisible(), "SC off: the KEY / DUCK toggle is dimmed, not hidden");
+            }
+        }
+        note ("duck: " + db (cut2k) + " at 2 kHz, " + db (cut200) + " at 200 Hz, " + db (cut8k) + " at 8 kHz");
+    }
+
+    void testSidechainSilentOrMissing()
+    {
+        const auto n = (size_t) (2.0 * defaultRate);
+        const Stereo main (noise (n, 0.1f, 161), noise (n, 0.1f, 162));
+        const Stereo silent (n);
+
+        auto reference = makeProcessor (defaultRate, defaultBlock, true);
+        set (*reference, id::depth, 0.0f);
+        const auto clean = render (*reference, main, &silent);
+
+        for (const auto& [setup, name] : { std::pair<juce::AudioChannelSet, const char*> { juce::AudioChannelSet::stereo(), "silent stereo sidechain" },
+                                           { juce::AudioChannelSet::mono(), "silent mono sidechain" },
+                                           { juce::AudioChannelSet::disabled(), "sidechain bus disabled" } })
+        {
+            auto p = makeSidechainLayout (setup);
+            set (*p, id::sidechain, 1.0f);
+            set (*p, id::scMode, (float) SidechainMode::duck);
+            set (*p, id::scGain, 24.0f);
+            set (*p, id::mode, 1.0f);
+            const auto out = render (*p, main, &silent);
+            check (finiteAndNormal (out.l) && finiteAndNormal (out.r), std::string ("Duck, ") + name + ": no NaN / denormals");
+            check (maxDiff (out, clean) < 1.0e-3, std::string ("Duck, ") + name + ": nothing is ducked (" + fmt (maxDiff (out, clean), 6) + ")");
+            check (! p->isSidechainSignalPresent(), std::string (name) + ": no sidechain signal reported");
+        }
+
+        // Signal presence for the editor.
+        Stereo key (n);
+        addSine (key.l, defaultRate, 1000.0, 0.2f);
+        key.r = key.l;
+        auto live = makeProcessor (defaultRate, defaultBlock, true);
+        set (*live, id::sidechain, 1.0f);
+        render (*live, main, &key);
+        check (live->isSidechainSignalPresent(), "a sidechain carrying signal is reported");
+
+        // Garbage on the sidechain (NaN / inf) must not reach the output.
+        Stereo bad (n);
+        addSine (bad.l, defaultRate, 1000.0, 0.5f);
+        bad.r = bad.l;
+        for (size_t i = 20000; i < 20100; ++i) bad.l[i] = std::numeric_limits<float>::quiet_NaN();
+        auto robust = makeProcessor (defaultRate, defaultBlock, true);
+        set (*robust, id::sidechain, 1.0f);
+        set (*robust, id::scMode, (float) SidechainMode::duck);
+        const auto outBad = render (*robust, main, &bad);
+        check (finiteAndNormal (outBad.l) && finiteAndNormal (outBad.r), "NaN on the sidechain does not reach the output");
+    }
+
+    void testSidechainSessionCompat()
+    {
+        // A 0.1.3 session has no scMode / scGain: it must load them at their defaults, even into
+        // an instance that had Duck selected (so it sounds as it did in 0.1.3).
+        auto older = makeProcessor();
+        set (*older, id::sidechain, 1.0f);
+        set (*older, id::depth, 55.0f);
+        juce::MemoryBlock block;
+        older->getStateInformation (block);
+        auto xml = juce::AudioProcessor::getXmlFromBinary (block.getData(), (int) block.getSize());
+        check (xml != nullptr, "state is XML");
+        if (xml == nullptr) return;
+        for (auto* pid : { id::scMode, id::scGain })
+            for (auto* child = xml->getFirstChildElement(); child != nullptr; child = child->getNextElement())
+                if (child->getStringAttribute ("id") == pid) { xml->removeChildElement (child, true); break; }
+        juce::MemoryBlock stripped;
+        juce::AudioProcessor::copyXmlToBinary (*xml, stripped);
+
+        auto target = makeProcessor();
+        set (*target, id::scMode, (float) SidechainMode::duck);
+        set (*target, id::scGain, 12.0f);
+        target->setStateInformation (stripped.getData(), (int) stripped.getSize());
+        check ((int) get (*target, id::scMode) == (int) SidechainMode::key && std::abs (get (*target, id::scGain)) < 1.0e-4f,
+               "a session without the 0.1.5 parameters loads Key mode and 0 dB SC gain");
+        check (get (*target, id::sidechain) > 0.5f && std::abs (get (*target, id::depth) - 55.0f) < 0.05f, "the rest of the session loads");
+
+        auto fresh = makeProcessor();
+        check ((int) get (*fresh, id::scMode) == (int) SidechainMode::key && std::abs (get (*fresh, id::scGain)) < 1.0e-4f,
+               "defaults: Key mode, SC gain 0 dB");
     }
 
     void testListen()
@@ -880,6 +1102,9 @@ namespace
             { id::maxCut, { { id::depth, 100.0f }, { id::selectivity, 0.0f } } },
             // Fully linked L/R and M/S apply one gain to both channels (identical); unlinked they differ.
             { id::stereoMode, { { id::link, 0.0f } } },
+            // 0.1.5: Sidechain Mode needs the sidechain on; SC gain needs Duck.
+            { id::scMode, { { id::sidechain, 1.0f } } },
+            { id::scGain, { { id::sidechain, 1.0f }, { id::scMode, 1.0f } } },
         };
         for (int b = 0; b < numBands; ++b)
         {
@@ -987,6 +1212,7 @@ namespace
             { 120, { { id::delta, 1.0f } } }, { 160, { { id::delta, 0.0f }, { id::listenBand, 3.0f } } },
             { 200, { { id::listenBand, 0.0f }, { id::quality, 0.0f } } }, { 240, { { id::bypass, 1.0f } } },
             { 260, { { id::bypass, 0.0f }, { id::sidechain, 0.0f }, { id::depth, 100.0f } } }, { 300, { { id::quality, 1.0f } } },
+            { 20, { { id::scMode, 1.0f }, { id::scGain, 6.0f } } }, { 30, { { id::scMode, 0.0f } } },
         };
         allocationCount = 0;
         for (int b = 0; b < 360; ++b)
@@ -1930,6 +2156,10 @@ int main()
         { "broadband noise mostly untouched",           testBroadband },
         { "delta = input - output",                     testDelta },
         { "sidechain keys the detector",                testSidechain },
+        { "sidechain bus layouts: none, mono, stereo",  testSidechainBuses },
+        { "sidechain Duck: ducks where the key has energy", testSidechainDuck },
+        { "sidechain silent / missing: no NaN, no duck", testSidechainSilentOrMissing },
+        { "sidechain: older sessions load as before",   testSidechainSessionCompat },
         { "band listen",                                testListen },
         { "stereo link, focus, M/S, mono",              testStereo },
         { "extremes: no NaN / denormals, 44.1k..192k",  testExtremes },

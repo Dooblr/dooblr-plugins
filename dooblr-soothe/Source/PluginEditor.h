@@ -99,13 +99,13 @@ namespace dooblrsoothe
         juce::AudioProcessorValueTreeState& state;
         ui::DooblrLookAndFeel lookAndFeel;
 
-        juce::Label titleLabel, subtitleLabel, statusLabel, latencyLabel, listenCaption, amountCaption, sharpnessCaption;
+        juce::Label titleLabel, subtitleLabel, statusLabel, latencyLabel, listenCaption, amountCaption, sharpnessCaption, scCaption;
         juce::TextButton undoButton { "Undo" }, redoButton { "Redo" }, presetPrev { "<" }, presetNext { ">" }, presetMenu { "..." };
         juce::TextButton compareA { "A" }, compareB { "B" }, compareCopy { "A>B" }, advancedButton { "Advanced" };
         juce::ComboBox presetBox;
         ui::OutputMeter outputMeter;
 
-        ui::SegmentedToggle modeToggle;
+        ui::SegmentedToggle modeToggle, scModeToggle;
         juce::ToggleButton sidechainButton { "SC" }, deltaButton { "Delta" }, bypassButton { "Bypass" }, listenButton { "Listen" };
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> sidechainAttachment, deltaAttachment, bypassAttachment;
 

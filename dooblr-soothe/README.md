@@ -5,7 +5,7 @@ out of a sound's spectral envelope — harshness, ringing, sibilance, boomy room
 turns them down only while, and only as much as, they stick out. Broadband material passes
 nearly untouched.
 
-Version 0.1.3. Built with JUCE 8.0.15 (C++20, CMake).
+Version 0.1.5. Built with JUCE 8.0.15 (C++20, CMake).
 
 ## How it works
 
@@ -29,12 +29,12 @@ so Mix, Delta and Bypass are sample-aligned with the processed signal.
 
 | Area | Controls |
 | --- | --- |
-| Left column | Name and version, Bypass, Soft / Hard, the big **Amount** knob (value box below; double-click resets, Shift-drag is fine), Sharpness, latency and status |
+| Left column | Name and version, Bypass, Soft / Hard, Sidechain mode (**Key / Duck**), the big **Amount** knob (value box below; double-click resets, Shift-drag is fine), Sharpness, latency and status |
 | Strip | Vertical dot-sliders: stereo mode (L/R or M/S), Link, Focus (channel 1 / mid ↔ channel 2 / side) |
 | Toolbar | Sidechain (SC), Delta, preset < list > and a menu (Save / Load), Undo / Redo, A / B compare with copy (A→B or B→A), Advanced |
 | Graph | One plot, frequency labelled along the top, one dB scale at the right: faint input and output spectrum, the live reduction as a filled area hanging from the 0 dB baseline (it dips where the plug-in cuts), and the weighting curve on top (bright line, light fill) with handles: pills for shelves and cuts, dots for bells and band passes. Output meter at the right |
 | Bottom row, band view | Band tabs 1–8; Use, Shape (bell, low shelf, high shelf, low cut, high cut, band pass), Freq, Gain, Q; Listen |
-| Bottom row, Advanced | Selectivity, Attack, Release, Max Cut, Wet Trim, Mix, Output, Quality (Standard / High / Ultra), Analyzer speed (Slow / Medium / Fast / Very Fast) |
+| Bottom row, Advanced | Selectivity, Attack, Release, Max Cut, Wet Trim, Mix, Output, SC gain, Quality (Standard / High / Ultra), Analyzer speed (Slow / Medium / Fast / Very Fast) |
 
 Spectrum drawing (0.1.2): the analyser runs at FFT resolution (about 23 Hz per bin at
 48 kHz, Standard / High), which is coarser than the 256 log-spaced display points below a
@@ -75,8 +75,24 @@ right-click a node (shape, Listen, Remove). A hover readout shows frequency, cur
   the session); B starts as a copy of A. Switching clears undo.
 - **Delta** plays exactly what is removed (input − output).
 - **Band Listen** plays only what the selected band's region removes.
-- **Sidechain** detects on the sidechain input (enable the plug-in's sidechain bus in the
-  host); without a connected key it detects on the input itself.
+- **Sidechain** (SC) turns the external sidechain input on. The bus (stereo or mono) is
+  enabled by default, as in dooblr-sidechain, so a host such as Ableton Live lists it: pick
+  the other track in the device's sidechain source menu. What it does is set by
+  **Sidechain mode** in the left column:
+  - **Key** (default, as in 0.1.3): find resonances in the sidechain signal and cut them
+    from the input. While the sidechain is silent or the host has the bus turned off it
+    detects on the input itself.
+  - **Duck** (0.1.5): cut the input spectrally wherever the other instrument has energy, so
+    it makes room for it (for example a pad or bass ducked to a vocal or kick, only in the
+    frequencies they share). Amount sets how hard, Sharpness how narrow the ducked regions
+    are, Selectivity the threshold (-60 dB at 0 to -20 dB at 10, sidechain level per third
+    octave), Soft / Hard (Hard ducks loud sidechain passages harder), Attack / Release, Max
+    Cut, the weighting curve (where ducking may happen), Link / Focus / M/S all still apply.
+    **SC gain** (Advanced, -24..+24 dB) scales the sidechain level into the detector. With
+    no sidechain signal nothing is ducked. Delta plays what the duck removes, and the graph
+    shows the duck as reduction.
+  Sidechain mode is dimmed while SC is off and SC gain outside Duck; the SC tooltip says
+  when no signal arrives on the sidechain.
 - **Quality** sets the FFT size and overlap: at 44.1/48 kHz Standard 1024 samples (4×
   overlap), High 2048 (4×), Ultra 2048 (8×, finer in time); doubled at 88.2/96 kHz and
   quadrupled at 176.4/192 kHz. The latency equals the FFT size. The latency is reported to the host and
@@ -102,7 +118,11 @@ editor PNG snapshots.
 The console tests drive the real processor and editor: latency (reported and measured with an
 impulse at every Quality and 44.1–192 kHz), depth-0 / Bypass / Mix-0 null, a resonant peak is
 cut while broadband white and pink noise stay within 2 dB per octave, Delta = input − output,
-sidechain keying, Band Listen, stereo Link / Focus / M/S and mono, extreme settings without
+sidechain keying, the 0.1.5 sidechain (bus layouts none / mono / stereo; Duck cuts the
+input at a sidechain tone's frequency and not far from it; SC gain, Amount, Hard, Max Cut
+and the weighting curve shape the duck; Delta in Duck; SC off leaves the output unchanged;
+a silent, mono-silent, disabled or NaN-carrying sidechain gives no NaN and no duck; sessions
+without the new parameters load Key / 0 dB), Band Listen, stereo Link / Focus / M/S and mono, extreme settings without
 NaN or denormals, state and preset round trips, the 0.1.0 → 0.1.1 Gain migration (sessions and preset files),
 the inverted weighting (a band pulled down at 2 kHz cuts a 2 kHz resonance more than flat,
 pushed up less), A / B compare, every parameter audible, undo, zero

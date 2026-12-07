@@ -38,6 +38,11 @@ namespace dooblrsoothe::params
         return { "Standard", "High", "Ultra" };
     }
 
+    juce::StringArray sidechainModeNames()
+    {
+        return { "Key", "Duck" };
+    }
+
     BandDefault bandDefault (int band)
     {
         // Bands 1-3 are in the curve by default: a gentle low cut on the detection (so bass
@@ -125,6 +130,11 @@ namespace dooblrsoothe::params
             layout.add (std::make_unique<Float> (v (bandGain (b)), name + "Gain", juce::NormalisableRange<float> (minGain, maxGain, 0.01f), d.gain, withUnit ("dB", 1)));
             layout.add (std::make_unique<Float> (v (bandQ (b)), name + "Q", skewed (minQ, maxQ, 1.0f, 0.001f), d.q, withUnit ({}, 2)));
         }
+
+        // 0.1.5: what the sidechain does (Key: find resonances in it; Duck: cut the input where it
+        // has energy) and its gain into the duck detector. Appended; the defaults keep 0.1.3 behaviour.
+        layout.add (std::make_unique<Choice> (v (id::scMode), "Sidechain Mode", sidechainModeNames(), 0));
+        layout.add (std::make_unique<Float> (v (id::scGain), "Sidechain Gain", juce::NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f, withUnit ("dB", 1)));
 
         return layout;
     }

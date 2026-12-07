@@ -10,6 +10,8 @@ namespace dooblrsoothe::dsp
         constexpr float powerFloor = 1.0e-14f; // -140 dB
         constexpr float hardCeilingDb = -24.0f;
         constexpr float gateLowDb = -100.0f, gateRangeDb = 20.0f;
+        constexpr float detectorSilence = 1.0e-12f; // summed detector power below this (-120 dB): no signal
+        constexpr float duckFloorDb = -60.0f, duckSelectivityDb = 4.0f;
 
         int orderOf (int size) noexcept
         {
@@ -289,26 +291,86 @@ namespace dooblrsoothe::dsp
         }
     }
 
+    void ResonanceEngine::detectDuck (const float* p, float* reduction) noexcept
+    {
+        prefixPower[0] = 0.0;
+        for (int k = 0; k < numBins; ++k)
+            prefixPower[(size_t) k + 1] = prefixPower[(size_t) k] + (double) p[k];
+
+        const auto widthOctaves = 3.0f * std::pow (1.0f / 12.0f, juce::jlimit (0.0f, 10.0f, settings.sharpness) / 10.0f);
+        const auto ratio = std::exp2 (widthOctaves * 0.5f);
+        const auto threshold = duckFloorDb + duckSelectivityDb * juce::jlimit (0.0f, 10.0f, settings.selectivity);
+        const auto depth = juce::jlimit (0.0f, 1.0f, settings.depth);
+        const auto gainDb = juce::jlimit (-48.0f, 48.0f, settings.duckGainDb);
+        const auto thirdOctave = std::exp2 (1.0f / 6.0f) - std::exp2 (-1.0f / 6.0f); // a third octave's width / centre
+        const auto last = numBins - 1;
+        constexpr int minHalf = 1;
+
+        reduction[0] = 0.0f;
+
+        for (int k = 1; k < numBins; ++k)
+        {
+            if (amount[(size_t) k] <= 0.0f || depth <= 0.0f)
+            {
+                reduction[k] = 0.0f;
+                continue;
+            }
+
+            // Three nested windows (full, half and quarter width, in octaves) averaged: a tapered
+            // window, so a ducked region has sloped edges rather than a hard step.
+            double mean = 0.0;
+            for (const auto r : { ratio, std::sqrt (ratio), std::sqrt (std::sqrt (ratio)) })
+            {
+                auto lo = std::max (1, (int) ((float) k / r)), hi = std::min (last, (int) std::ceil ((float) k * r));
+                lo = std::max (1, std::min (lo, k - minHalf));
+                hi = std::min (last, std::max (hi, k + minHalf));
+                mean += (prefixPower[(size_t) hi + 1] - prefixPower[(size_t) lo]) / (double) (hi - lo + 1);
+            }
+            mean /= 3.0;
+            const auto bandBins = std::max (1.0f, (float) k * thirdOctave);
+            const auto level = dbOf ((float) (mean * bandBins)) + gainDb;
+
+            auto r = depth * std::max (0.0f, level - threshold);
+            if (settings.hard)
+                r += depth * 0.5f * std::max (0.0f, level - hardCeilingDb);
+
+            const auto gate = juce::jlimit (0.0f, 1.0f, (level - gainDb - gateLowDb) / gateRangeDb);
+            reduction[k] = r * amount[(size_t) k] * gate;
+        }
+    }
+
     void ResonanceEngine::processFrame (int numChannels, bool useDetector) noexcept
     {
         updateTables();
 
+        const bool duck = settings.duck;
         for (int ch = 0; ch < numChannels; ++ch)
         {
             analyse (inRing[(size_t) ch], spectrum[(size_t) ch], power[(size_t) ch].data());
+            bool detected = false;
             if (useDetector)
-                analyse (detRing[(size_t) ch], detSpectrum, detPower[(size_t) ch].data());
-            else
+            {
+                auto* dp = detPower[(size_t) ch].data();
+                analyse (detRing[(size_t) ch], detSpectrum, dp);
+                double total = 0.0;
+                for (int k = 1; k < numBins; ++k)
+                    total += (double) dp[k];
+                detected = total > (double) detectorSilence && std::isfinite (total);
+            }
+            if (duck && ! detected) // nothing to duck to: no reduction
+                std::fill (detPower[(size_t) ch].begin(), detPower[(size_t) ch].begin() + numBins, 0.0f);
+            else if (! duck && ! detected) // key mode without a key signal: detect on the input
                 std::copy (power[(size_t) ch].begin(), power[(size_t) ch].begin() + numBins, detPower[(size_t) ch].begin());
         }
 
         const auto link = numChannels > 1 ? juce::jlimit (0.0f, 1.0f, settings.link) : 0.0f;
+        const auto runDetector = [this, duck] (const float* p, float* r) { if (duck) detectDuck (p, r); else detect (p, r); };
 
         if (link > 0.0f)
         {
             for (int k = 0; k < numBins; ++k)
                 linkPower[(size_t) k] = 0.5f * (detPower[0][(size_t) k] + detPower[1][(size_t) k]);
-            detect (linkPower.data(), linked.data());
+            runDetector (linkPower.data(), linked.data());
         }
 
         const auto maxCut = std::max (0.0f, settings.maxCutDb);
@@ -320,7 +382,7 @@ namespace dooblrsoothe::dsp
             auto* r = own[(size_t) ch].data();
 
             if (link < 1.0f)
-                detect (detPower[(size_t) ch].data(), r);
+                runDetector (detPower[(size_t) ch].data(), r);
             else
                 std::fill (r, r + numBins, 0.0f);
 

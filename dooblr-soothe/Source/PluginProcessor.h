@@ -13,7 +13,10 @@ namespace dooblrsoothe
 {
     /**
         dooblr-soothe: a dynamic resonance reducer (see DSP/ResonanceEngine.h). Stereo or mono
-        in / out, plus an optional stereo sidechain input that can drive the detection.
+        in / out, plus an optional stereo (or mono) sidechain input, enabled by default as in
+        dooblr-sidechain so hosts such as Live offer it for routing. With the Sidechain switch
+        on it either keys the resonance detector (Sidechain Mode Key) or ducks the input
+        spectrally where the sidechain has energy (Duck).
         Latency: the FFT size of the chosen Quality (reported to the host; Standard 1024,
         High / Ultra 2048 samples at 44.1 / 48 kHz, doubled at 88.2 / 96 kHz, x4 above).
     */
@@ -59,6 +62,9 @@ namespace dooblrsoothe
 
         /** True when the host feeds the sidechain input (the Sidechain switch has a signal to use). */
         bool isSidechainConnected() const;
+        /** True when the sidechain is in use (switch on, bus enabled) and carried signal in the
+            last half second. A bus the host enables but feeds nothing reads false. */
+        bool isSidechainSignalPresent() const noexcept;
 
         juce::String getPresetName() const;
         void setPresetName (const juce::String& name);
@@ -96,6 +102,7 @@ namespace dooblrsoothe
         std::array<juce::ValueTree, 2> compareStore;
         std::atomic<int> analyzerSpeed { (int) ui::defaultAnalyzerSpeed };
         int preparedQuality = -1;
+        std::atomic<int> sidechainHeld { 0 };
 
         juce::AudioBuffer<float> procIn, detIn, wetOut, dryOut;
         juce::SmoothedValue<float> dryGain, wetGain, outGain;

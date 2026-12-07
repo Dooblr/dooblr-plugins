@@ -22,7 +22,7 @@ namespace dooblrsoothe
             attack = get (id::attack); release = get (id::release); stereoMode = get (id::stereoMode); link = get (id::link);
             focus = get (id::focus); maxCut = get (id::maxCut); wetTrim = get (id::wetTrim); mix = get (id::mix);
             output = get (id::output); delta = get (id::delta); bypass = get (id::bypass); sidechain = get (id::sidechain);
-            quality = get (id::quality); listenBand = get (id::listenBand);
+            quality = get (id::quality); listenBand = get (id::listenBand); scMode = get (id::scMode); scGain = get (id::scGain);
             for (int b = 0; b < numBands; ++b)
             {
                 auto& band = bands[(size_t) b];
@@ -32,7 +32,7 @@ namespace dooblrsoothe
         }
 
         std::atomic<float>* mode, * depth, * sharpness, * selectivity, * attack, * release, * stereoMode, * link, * focus,
-            * maxCut, * wetTrim, * mix, * output, * delta, * bypass, * sidechain, * quality, * listenBand;
+            * maxCut, * wetTrim, * mix, * output, * delta, * bypass, * sidechain, * quality, * listenBand, * scMode, * scGain;
         struct BandRaw { std::atomic<float>* active, * shape, * freq, * gain, * q; };
         std::array<BandRaw, numBands> bands {};
     };
@@ -41,7 +41,7 @@ namespace dooblrsoothe
         : juce::AudioProcessor (BusesProperties()
                                     .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                     .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                                    .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)),
+                                    .withInput ("Sidechain", juce::AudioChannelSet::stereo(), true)),
           state (*this, nullptr, "DooblrSoothe", createLayout()),
           undoHistory (*this),
           raw (std::make_unique<RawParameters> (state))
@@ -127,6 +127,8 @@ namespace dooblrsoothe
         s.focus = raw->focus->load() * 0.01f;
         s.maxCutDb = raw->maxCut->load();
         s.listenBand = (int) raw->listenBand->load() - 1;
+        s.duck = raw->sidechain->load() > 0.5f && (int) raw->scMode->load() == (int) SidechainMode::duck;
+        s.duckGainDb = raw->scGain->load();
         s.bands = readBands();
         return s;
     }
@@ -135,6 +137,11 @@ namespace dooblrsoothe
     {
         auto* bus = getBus (true, 1);
         return bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() > 0;
+    }
+
+    bool DooblrSootheProcessor::isSidechainSignalPresent() const noexcept
+    {
+        return sidechainHeld.load (std::memory_order_relaxed) > 0;
     }
 
     void DooblrSootheProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -173,6 +180,20 @@ namespace dooblrsoothe
             }
             if (numChannels == 1)
                 numDetector = std::min (numDetector, 1);
+        }
+
+        // Is there signal on the sidechain (for the editor)? Held for about half a second.
+        {
+            float scPeak = 0.0f;
+            for (int ch = 0; ch < numDetector; ++ch)
+                scPeak = std::max (scPeak, juce::FloatVectorOperations::findMaximum (scRead[ch], numSamples));
+            for (int ch = 0; ch < numDetector; ++ch)
+                scPeak = std::max (scPeak, -juce::FloatVectorOperations::findMinimum (scRead[ch], numSamples));
+            const auto holdBlocks = (int) std::ceil (0.5 * getSampleRate() / std::max (1, numSamples));
+            if (scPeak > 1.0e-5f) // -100 dBFS
+                sidechainHeld.store (std::max (1, holdBlocks), std::memory_order_relaxed);
+            else if (const auto held = sidechainHeld.load (std::memory_order_relaxed); held > 0)
+                sidechainHeld.store (held - 1, std::memory_order_relaxed);
         }
 
         const auto [dryTarget, wetTarget] = mixTargets();
@@ -360,6 +381,24 @@ namespace dooblrsoothe
                 if (child.hasType ("PARAM") && params::isBandGainId (child.getProperty ("id").toString()))
                     child.setProperty ("value", -(double) child.getProperty ("value"), nullptr);
         tree.setProperty ("stateVersion", stateVersion, nullptr);
+
+        // Parameters a session predates (0.1.5's sidechain mode / gain) load at their defaults,
+        // not at whatever the instance had, so older sessions sound as they did.
+        for (auto* p : getParameters())
+            if (auto* withId = dynamic_cast<juce::RangedAudioParameter*> (p))
+            {
+                bool found = false;
+                for (auto child : tree)
+                    if (child.hasType ("PARAM") && child.getProperty ("id").toString() == withId->paramID)
+                        found = true;
+                if (! found)
+                {
+                    juce::ValueTree child ("PARAM");
+                    child.setProperty ("id", withId->paramID, nullptr);
+                    child.setProperty ("value", withId->convertFrom0to1 (withId->getDefaultValue()), nullptr);
+                    tree.appendChild (child, nullptr);
+                }
+            }
 
         // Analyzer Speed (by name, so the order can change); older sessions get the default.
         auto speed = (int) ui::defaultAnalyzerSpeed;

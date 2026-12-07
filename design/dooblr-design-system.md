@@ -995,6 +995,13 @@ FFT bins are linear in frequency, display points are logarithmic, so at the low 
 
 ---
 
+### 12.7 Sidechain mode switch and sidechain bus (S 0.1.5)
+
+- A plug-in whose sidechain can do more than one thing shows that choice as a **SegmentedToggle** next to the other mode switch (S: KEY | DUCK under SOFT | HARD in the left column, 32 px, `dynamic`, a 11 pt muted caption SIDECHAIN above). It is a mode, so it must be impossible to miss: never only in a menu or the Advanced panel.
+- The on / off switch stays in the toolbar (§12.3). While it is off, the mode switch is **dimmed, not hidden**, and its tooltip says why; a control only one mode uses (S: SC gain, Duck only) is dimmed the same way.
+- Declare the sidechain bus **enabled by default** (stereo, mono accepted, disabled allowed) so hosts list it, as dooblr-sidechain does. Because an enabled bus may carry silence, report "no signal" from the signal, not from the bus state, and fall back cleanly (S: Key detects on the input, Duck does nothing). No hint text on the graph; the existing reduction display shows what the sidechain does.
+- A new mode defaults to the old behaviour, and a session that predates its parameter loads the default (not the instance's current value).
+
 ## 13. dooblr-feedback (F)
 
 Read from **dooblr-feedback 0.1.1** (`~/Dropbox/dooblr_plugins/dooblr-feedback`, short form **F**). F is an automatic live feedback suppressor: an FFT watches the signal and drives a bank of zero-latency IIR notches. It uses the K/Q palette and §12 patterns. Where it adds a component, the component is generic and reusable, and its tokens are listed at the end of this section. Values are F's; code wins.
@@ -1149,6 +1156,9 @@ Read from **dooblr-303 0.1.1** (`D3:` = `dooblr-303/Source`). A monophonic acid 
 ---
 
 ## 18. Changelog
+
+- **2026-12-06**: installer 0.1.6: suite adds dooblr-303 (VST3 instrument); dooblr-soothe ships 0.1.5. Additive; no suite token change.
+- **2026-12-06**: Added §12.7 Sidechain mode switch and sidechain bus (S = dooblr-soothe 0.1.5: KEY | DUCK SegmentedToggle in the left column, SC gain dimmed outside Duck, bus enabled by default as in dooblr-sidechain, signal-based "no sidechain" fallback, older sessions load the new mode at its default). Additive only; existing tokens only (`dynamic`); no existing rule, token name or value changed; no section renumbered; no JSON change.
 
 - **2026-12-02**: §17 dooblr-303 rewritten for 0.1.1: the skeuomorphic silver panel is replaced by the standard suite look (60 px header, panels, SegmentedToggle mode switches, flat keys, step strip in suite colours). The plugin-local panel colours are gone, so §17 now uses only existing tokens. No suite token, rule or JSON value changed. §17 is renumbered with the other plugin sections when the open PRs merge (expected §20 dooblr-303, §21 Changelog).
 - **2026-12-01**: Added §17 dooblr-303 (D3, 0.1.0): a (since replaced, see 2026-12-02) skeuomorphic silver front panel (knob row, Tempo / Pattern / Mode / Volume band, 16-step strip, key section with LEDs) and an Advanced page; uniformly scaled surface. The panel colours are plugin-local, not new suite tokens. Changelog renumbered to §18. Additive only; no existing rule, token name or value changed; §11–§16 untouched; no JSON change. Note: open PRs #23 (dooblr-meter), #24 (dooblr-sidechain) and #25 (dooblr-mellotron) each also add a §17; whichever merges later renumbers (expected order: §17 meter, §18 sidechain, §19 mellotron, §20 dooblr-303, §21 Changelog).

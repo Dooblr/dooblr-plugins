@@ -71,6 +71,12 @@ namespace dooblrsoothe::dsp
         The latency is exactly the FFT size (prepare / setQuality report it). The engine also
         returns the input delayed by the same amount (the dry path for mix, delta and bypass).
         Everything is allocated in prepare(); process() and setQuality() do not allocate.
+
+        External detector (the plug-in's sidechain): in key mode (duck off) the detector above
+        runs on the detector signal instead of the input; a detector frame that is silent falls
+        back to the input (an unrouted sidechain bus behaves as if there were none). In duck
+        mode (Settings::duck) the input is cut wherever the detector signal has energy: see
+        detectDuck. A silent or missing detector then means no reduction.
     */
     class ResonanceEngine
     {
@@ -89,6 +95,8 @@ namespace dooblrsoothe::dsp
             float focus = 0.0f;        // -1 (channel 1 / mid only) .. +1 (channel 2 / side only)
             float maxCutDb = 24.0f;
             int listenBand = -1;       // >= 0: output only what this band's region removes
+            bool duck = false;         // with a detector signal: duck where it has energy (see detectDuck)
+            float duckGainDb = 0.0f;   // sidechain gain into the duck detector, dB
             Bands bands {};
         };
 
@@ -125,6 +133,13 @@ namespace dooblrsoothe::dsp
     private:
         void processFrame (int numChannels, bool useDetector) noexcept;
         void detect (const float* power, float* reduction) noexcept;
+        /** Duck mode: per bin, the detector's level in a third-octave-equivalent band (the mean
+            power over the Sharpness window, tapered by averaging it with its half- and
+            quarter-width versions, x the bins a third octave spans there, so the level
+            does not depend on the FFT size), plus duckGainDb. What exceeds the threshold
+            (-60 dB at Selectivity 0 .. -20 dB at 10) is cut by Depth x excess; Hard adds a
+            2:1 part above -24 dB. Weighted by the depth curve and gated like detect(). */
+        void detectDuck (const float* power, float* reduction) noexcept;
         void updateTables() noexcept;
         void publishDisplay (int numChannels) noexcept;
         void analyse (const std::vector<float>& ring, std::vector<float>& spectrum, float* power) noexcept;
