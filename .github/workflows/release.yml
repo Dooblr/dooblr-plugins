@@ -35,6 +35,7 @@ env:
     dooblr-0coast:DOOBLR0COAST:Dooblr0Coast
     dooblr-generate:DOOBLRGENERATE:DooblrGenerate
     dooblr-sub:DOOBLRSUB:DooblrSub
+    dooblr-303:DOOBLR303:Dooblr303
 
 jobs:
   mac:
